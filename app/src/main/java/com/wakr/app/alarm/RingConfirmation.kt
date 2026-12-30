@@ -1,6 +1,12 @@
 package com.wakr.app.alarm
 
-import android.animation.ValueAnimator
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import com.wakr.app.ui.rememberSystem24HourFormat
+import com.wakr.app.ui.theme.LocalWakrMotion
+import com.wakr.app.ui.Horizon
+import com.wakr.app.ui.AlarmNamePill
+import com.wakr.app.data.WakrMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -41,10 +47,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
-internal const val RING_CONFIRMATION_HOLD_MS = 3_000L
+internal const val RING_CONFIRMATION_HOLD_MS = 1_150L
 private val RevealEasing = CubicBezierEasing(.15f, .55f, .25f, 1f)
 
-internal data class RingConfirmation(val snoozeMinutes: Int?, val origin: Offset, val emergency: Boolean = false) {
+internal data class RingConfirmation(val snoozeMinutes: Int?, val origin: Offset, val emergency: Boolean = false,
+    val label: String = "", val missions: Int = 0, val wakeCheckAt: Long? = null, val snoozedUntil: Long? = null,
+) {
     val message: String
         get() = when (snoozeMinutes) {
             null -> "Alarm dismissed"
@@ -59,26 +67,37 @@ internal fun RingConfirmationOverlay(result: RingConfirmation, onFinished: () ->
     val fill = when {
         result.emergency -> colors.errorContainer
         result.snoozeMinutes != null -> colors.secondaryContainer
-        else -> colors.primaryContainer
+        else -> colors.surface
     }
     val ink = when {
         result.emergency -> colors.onErrorContainer
         result.snoozeMinutes != null -> colors.onSecondaryContainer
-        else -> colors.onPrimaryContainer
+        else -> colors.onSurface
     }
-    val motion = ValueAnimator.areAnimatorsEnabled()
+    val mode = LocalWakrMotion.current
+    val motion = mode != WakrMotion.REDUCED
+    val use24 = rememberSystem24HourFormat()
+    val time = result.wakeCheckAt ?: result.snoozedUntil
+    val detail = time?.let {
+        val pattern = if (use24) "HH:mm" else "h:mm a"
+        val stamp = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern(pattern))
+        if (result.wakeCheckAt != null) "Wake check at $stamp" else "Rings again at $stamp"
+    }
+    val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
     val spread = remember(result) { Animatable(0f) }
     val textAlpha = remember(result) { Animatable(0f) }
     var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
     val finish by rememberUpdatedState(onFinished)
 
-    LaunchedEffect(result) {
+    LaunchedEffect(result, mode) {
         coroutineScope {
-            launch { spread.animateTo(1f, tween(if (motion) 440 else 140, easing = RevealEasing)) }
-            delay(if (motion) 155 else 80)
-            textAlpha.animateTo(1f, tween(170, easing = LinearOutSlowInEasing))
+            launch { spread.animateTo(1f, tween(mode.duration(350), easing = RevealEasing)) }
+            delay(mode.duration(95).toLong())
+            textAlpha.animateTo(1f, tween(mode.duration(240), easing = LinearOutSlowInEasing))
         }
-        delay(RING_CONFIRMATION_HOLD_MS)
+        val hold = if (detail == null) RING_CONFIRMATION_HOLD_MS else 1_850L
+        delay(accessibility?.calculateRecommendedTimeoutMillis(hold, containsText = true) ?: hold)
         finish()
     }
 
@@ -108,7 +127,16 @@ internal fun RingConfirmationOverlay(result: RingConfirmation, onFinished: () ->
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(result.message, color = ink, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                if (result.label.isNotEmpty()) Box(Modifier.widthIn(max = 260.dp)) { AlarmNamePill(result.label) }
+                if (!result.emergency && result.snoozeMinutes == null) Horizon(
+                    Modifier.padding(vertical = 16.dp).size(172.dp, 102.dp).graphicsLayer {
+                        translationY = if (motion) (1f - textAlpha.value) * 26.dp.toPx() else 0f
+                    }, complete = true)
+                Text(result.message, color = ink, style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center)
+                if (result.missions > 0) Text(if (result.missions == 1) "1 mission complete"
+                    else "${result.missions} of ${result.missions} missions complete",
+                    color = ink.copy(alpha = .85f), style = MaterialTheme.typography.titleMedium)
+                if (detail != null) Text(detail, color = ink, style = MaterialTheme.typography.bodyLarge)
                 if (result.emergency) Text("Emergency", color = ink, style = MaterialTheme.typography.titleMedium)
             }
         }

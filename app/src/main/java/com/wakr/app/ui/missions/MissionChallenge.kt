@@ -9,6 +9,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Backspace
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.ui.graphics.graphicsLayer
+import com.wakr.app.ui.theme.LocalWakrMotion
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -159,7 +163,7 @@ private fun MissionContent(content: @Composable () -> Unit) {
         layout(constraints.maxWidth, constraints.constrainHeight(sections.sumOf { it.height } + spacing)) {
             var top = 0
             for (section in sections) {
-                section.placeRelative(0, top)
+                section.placeRelative((constraints.maxWidth - section.width) / 2, top)
                 top += section.height + gap
             }
         }
@@ -175,41 +179,57 @@ private fun MathChallenge(mission: AlarmMission, seed: Long, pass: () -> Unit) {
     val problem = remember(solved) { mathProblem(mission.difficulty, Random(seed + solved)) }
     val panelHeight = LocalMissionChallengeHeight.current
     val colors = MaterialTheme.colorScheme
+    val motion = LocalWakrMotion.current
+    val shake = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(incorrect) {
+        if (incorrect && motion.duration(100) > 0) {
+            shake.animateTo(-5f, androidx.compose.animation.core.tween(motion.duration(45)))
+            shake.animateTo(5f, androidx.compose.animation.core.tween(motion.duration(60)))
+            shake.animateTo(0f, androidx.compose.animation.core.tween(motion.duration(50)))
+        } else shake.snapTo(0f)
+    }
     Layout(modifier = Modifier.fillMaxWidth(), content = {
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHighest) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Problem ${(solved + 1).coerceAtMost(count)} of $count",
-                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                Text(problem.expression, style = MaterialTheme.typography.displaySmall, color = colors.onSurface)
-            }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (count > 1) Text("Problem ${(solved + 1).coerceAtMost(count)} of $count",
+                style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+            Text(problem.expression, style = if (problem.expression.length > 9) MaterialTheme.typography.displaySmall
+                else MaterialTheme.typography.displayLarge, color = colors.onSurface,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surface) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (incorrect) "Try again" else "Answer", style = MaterialTheme.typography.labelLarge,
-                    color = if (incorrect) colors.error else colors.onSurfaceVariant)
-                Text(digits.ifEmpty { "—" }, style = MaterialTheme.typography.titleLarge)
-            }
+        Box(Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value * density }
+            .semantics { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+            Text(if (incorrect) "Try again" else digits.ifEmpty { "—" },
+                style = MaterialTheme.typography.displaySmall, color = if (incorrect) colors.error else colors.primary)
         }
-        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("Clear", "0", "Check")).forEach { keys ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("Erase", "0", "Check")).forEach { keys ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 keys.forEach { key ->
-                    FilledTonalButton(modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp),
-                        enabled = solved < count && (key != "Check" || digits.isNotEmpty()),
-                        colors = if (key == "Check") ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colors.primary, contentColor = colors.onPrimary,
-                        ) else ButtonDefaults.filledTonalButtonColors(),
+                    val submit = key == "Check"
+                    FilledTonalButton(
+                        modifier = Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(20.dp),
+                        enabled = solved < count,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (submit) colors.primary else colors.surfaceContainerHigh,
+                            contentColor = if (submit) colors.onPrimary else colors.onSurface,
+                        ),
                         onClick = {
-                        when (key) {
-                            "Clear" -> { digits = ""; incorrect = false }
-                            "Check" -> {
-                                incorrect = digits.toIntOrNull() != problem.answer
-                                if (!incorrect && ++solved == count) pass()
-                                digits = ""
+                            when (key) {
+                                "Erase" -> { digits = digits.dropLast(1); incorrect = false }
+                                "Check" -> if (digits.isNotEmpty()) {
+                                    incorrect = digits.toIntOrNull() != problem.answer
+                                    if (!incorrect && ++solved == count) pass()
+                                    digits = ""
+                                }
+                                else -> if (digits.length < 4) { digits += key; incorrect = false }
                             }
-                            else -> if (digits.length < 4) { digits += key; incorrect = false }
+                        }, contentPadding = PaddingValues(2.dp),
+                    ) {
+                        when (key) {
+                            "Check" -> Icon(Icons.Outlined.Check, "Check answer")
+                            "Erase" -> Icon(Icons.Outlined.Backspace, "Erase last digit")
+                            else -> Text(key, style = MaterialTheme.typography.headlineMedium)
                         }
-                    }, contentPadding = PaddingValues(3.dp)) { Text(key) }
+                    }
                 }
             }
         }
@@ -225,7 +245,7 @@ private fun MathChallenge(mission: AlarmMission, seed: Long, pass: () -> Unit) {
             .coerceAtLeast(52.dp.roundToPx() * rows.size)
         val keys = rows.mapIndexed { index, row ->
             val height = keypadHeight / rows.size + if (index < keypadHeight % rows.size) 1 else 0
-            row.measure(loose.copy(minHeight = height.coerceAtMost(loose.maxHeight)))
+            row.measure(Constraints.fixed(loose.maxWidth, height.coerceAtMost(loose.maxHeight)))
         }
         val sections = listOf(problem, answer) + keys
         val height = sections.sumOf { it.height } + gap * (sections.size - 1)
@@ -266,8 +286,8 @@ private fun MemoryChallenge(mission: AlarmMission, seed: Long, pass: () -> Unit)
     }
 
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHighest) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Round ${(round + 1).coerceAtMost(rounds)} of $rounds",
                 style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
             Text(
@@ -448,22 +468,25 @@ private fun TileGrid(
     labels: List<String>, highlight: Int = -1, enabled: Boolean = true, columns: Int = 3,
     showLabels: Boolean = true, symbolSize: TextUnit = TextUnit.Unspecified, onTap: (Int) -> Unit,
 ) {
-    val rowGap = 4.dp
+    val rowGap = 8.dp
     val minimum = 48.dp * columns + rowGap * (columns - 1)
     Column(Modifier.fillMaxWidth().missionSpace(minimum), verticalArrangement = Arrangement.spacedBy(rowGap)) {
         repeat(columns) { row ->
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(rowGap)) {
                 repeat(columns) { col ->
                     val index = row * columns + col
                     FilledTonalButton(onClick = { onTap(index) }, enabled = enabled,
+                        shape = RoundedCornerShape(if (columns > 3) 14.dp else 22.dp),
                         modifier = Modifier.weight(1f).fillMaxHeight().then(
                             if (showLabels) Modifier else Modifier.semantics { contentDescription = labels[index] },
                         ),
                         contentPadding = if (symbolSize == TextUnit.Unspecified) ButtonDefaults.ContentPadding else PaddingValues(0.dp),
-                        colors = if (index == highlight) ButtonDefaults.filledTonalButtonColors(
-                            disabledContainerColor = MaterialTheme.colorScheme.primary,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (index == highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (index == highlight) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            disabledContainerColor = if (index == highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                             disabledContentColor = MaterialTheme.colorScheme.onPrimary,
-                        ) else ButtonDefaults.filledTonalButtonColors()) {
+                        )) {
                         if (showLabels) Text(labels[index], fontSize = symbolSize, lineHeight = symbolSize)
                     }
                 }

@@ -35,7 +35,7 @@ jobs:
           fi
 
       - name: Run unit tests and build the optimized preview APK
-        run: ./gradlew --no-daemon --max-workers=3 :app:testDebugUnitTest :app:assemblePreview
+        run: ./gradlew --no-daemon --max-workers=3 :app:testDebugUnitTest :app:assembleDebug :app:assemblePreview
 
       - name: Report unit test totals
         if: always()
@@ -51,22 +51,22 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/preview/app-preview.apk Wakr-Routines.apk
-          "$tools/apksigner" verify --verbose --print-certs Wakr-Routines.apk
-          "$tools/aapt" dump badging Wakr-Routines.apk > "$RUNNER_TEMP/badging.txt"
-          grep -F "package: name='com.wakr.app.routines'" "$RUNNER_TEMP/badging.txt"
+          cp app/build/outputs/apk/preview/app-preview.apk Wakr-Phase-1.apk
+          "$tools/apksigner" verify --verbose --print-certs Wakr-Phase-1.apk
+          "$tools/aapt" dump badging Wakr-Phase-1.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.wakr.app.phaseone'" "$RUNNER_TEMP/badging.txt"
           grep -Fx "application-label:'Wakr'" "$RUNNER_TEMP/badging.txt"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"; then
             echo 'The preview must not be debuggable.' >&2
             exit 1
           fi
           test -s app/build/outputs/mapping/preview/mapping.txt
-          sha256sum Wakr-Routines.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum Wakr-Phase-1.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save installable APK for testing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Wakr-Routines.apk
+          path: Wakr-Phase-1.apk
           archive: false
           if-no-files-found: error
           retention-days: 14

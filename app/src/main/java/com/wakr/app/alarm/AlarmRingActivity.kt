@@ -1,6 +1,12 @@
 package com.wakr.app.alarm
 
 import android.app.PendingIntent
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.sp
+import com.wakr.app.ui.AlarmNamePill
+import com.wakr.app.ui.Horizon
+import com.wakr.app.ui.theme.LocalWakrMotion
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -152,7 +158,9 @@ class AlarmRingActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val alarm by produceState<Alarm?>(null, id, at) {
                     while (true) {
-                        val found = RuntimeAlarms.read(applicationContext).firstOrNull { it.id == id && it.ringingAt == at }
+                        val found = withContext(Dispatchers.IO) {
+                            RuntimeAlarms.read(applicationContext).firstOrNull { it.id == id && it.ringingAt == at }
+                        }
                         if (found != null) value = found
                         else if (!completing && confirmation == null) {
                             finish()
@@ -188,7 +196,10 @@ class AlarmRingActivity : ComponentActivity() {
                             finishRing(applicationContext, id, at, actionName, solvedMissionIndex)
                         } ?: return
                         confirmation = RingConfirmation(receipt.snoozeMinutes, origin,
-                            emergency = actionName == ClockActionReceiver.ACTION_EMERGENCY)
+                            emergency = actionName == ClockActionReceiver.ACTION_EMERGENCY,
+                            label = current.label.ifBlank { "Alarm" },
+                            missions = if (solvedMissionIndex != null) solvedMissionIndex + 1 else 0,
+                            wakeCheckAt = receipt.wakeCheckAt, snoozedUntil = receipt.snoozedUntil)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
@@ -230,8 +241,8 @@ class AlarmRingActivity : ComponentActivity() {
                                     val step = current.missionIndex + 1
                                     MissionScreen(
                                         name,
-                                        if (mission == null) "Wake-up missions" else "Mission $step of $count · ${mission.type.title}",
-                                        progress = (step - 1f) / count,
+                                        mission?.type?.title ?: "Wake-up missions",
+                                        step = step, count = count,
                                         onBack = { if (!completing && confirmation == null) showMission = false },
                                         actions = {
                                             if (snooze != null) RingActionPill(
@@ -266,7 +277,10 @@ class AlarmRingActivity : ComponentActivity() {
                                         }
                                     }
                                 } else {
-                                    AlarmRingingScreen(name, snoozeMinutes, snooze, canOpenMission, muteControl, mute, emergency) { origin ->
+                                    AlarmRingingScreen(name, snoozeMinutes, snooze, canOpenMission, muteControl, mute, emergency,
+                                        missionCount = maxOf(current.ringMissions.size, current.privateMissionCount),
+                                        completed = current.missionIndex,
+                                        snoozesLeft = current.wake.maxSnoozes?.minus(current.snoozeCount)) { origin ->
                                         if (canOpenMission) showMission = true
                                         else scope.launch { closeRing(ClockActionReceiver.ACTION_DISMISS, origin) }
                                     }
@@ -325,47 +339,53 @@ internal fun AlarmRingingScreen(
     onMute: () -> Unit,
     onEmergency: ((Offset) -> Unit)?,
     previewTime: java.time.LocalTime? = null,
+    missionCount: Int = 0,
+    completed: Int = 0,
+    snoozesLeft: Int? = null,
     onPrimary: (Offset) -> Unit,
 ) {
     val now by rememberWallTicker(60_000L)
     val time = previewTime ?: java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
     val is24Hour = com.wakr.app.ui.rememberSystem24HourFormat()
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
-        val bodyHeight = maxHeight
-        val widthCap = fittedAlarmTimeCap(maxWidth)
-        SubcomposeLayout(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = bodyHeight)) { constraints ->
-            val loose = Constraints.fixedWidth(constraints.maxWidth)
-            val title = subcompose("title") {
-                Text(label, style = MaterialTheme.typography.headlineMediumEmphasized, color = colors.onSurface,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            }.single().measure(loose)
-            val controls = subcompose("controls") {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RingActionPill(
-                        if (hasMission) "Solve to dismiss" else "Dismiss", Icons.Outlined.Check,
-                        primary = true, onAction = onPrimary,
-                    )
-                    if (onSnooze != null) RingActionPill(
-                        "Snooze · $snoozeMinutes min", Icons.Outlined.Snooze, onAction = onSnooze,
-                    )
-                    AlarmSoundActions(muteControl, onMute, onEmergency)
-                }
-            }.single().measure(loose)
-            val gap = 12.dp.roundToPx()
-            val available = constraints.minHeight - title.height - controls.height - gap * 2
-            val cap = minOf(widthCap, (available - 4.dp.roundToPx()).toDp().coerceAtLeast(56.dp))
-            val clock = subcompose("clock") {
+    val motion = LocalWakrMotion.current
+    val entry = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(motion) { entry.animateTo(1f, androidx.compose.animation.core.tween(motion.duration(400))) }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        val height = maxHeight
+        val cap = minOf(maxWidth * .30f, height * .22f, 148.dp).coerceAtLeast(48.dp)
+        val compact = height < 480.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = height),
+            verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                AlarmNamePill(label)
                 RingingClockReadout(time, is24Hour, cap, Modifier.fillMaxWidth())
-            }.single().measure(loose)
-            val occupied = title.height + clock.height + controls.height + gap * 2
-            val height = maxOf(constraints.minHeight, occupied)
-            val controlsTop = height - controls.height
-            val clockTop = title.height + (controlsTop - title.height - clock.height) / 2
-            layout(constraints.maxWidth, height) {
-                title.placeRelative(0, 0)
-                clock.placeRelative(0, clockTop)
-                controls.placeRelative(0, controlsTop)
+            }
+            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!compact) Horizon(Modifier.size(156.dp, 58.dp).graphicsLayer {
+                    translationY = (1f - entry.value) * 8.dp.toPx()
+                    alpha = entry.value
+                })
+                val remaining = (missionCount - completed).coerceAtLeast(1)
+                val info = listOfNotNull(
+                    if (hasMission) (if (remaining == 1) "1 mission to dismiss" else "$remaining missions to dismiss") else null,
+                    if (onSnooze != null && snoozesLeft != null)
+                        (if (snoozesLeft == 1) "1 snooze left" else "$snoozesLeft snoozes left") else null
+                ).joinToString(" · ")
+                if (info.isNotEmpty()) Text(info, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+            }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                RingActionPill(when {
+                    !hasMission -> "Dismiss"
+                    completed > 0 -> "Continue missions"
+                    missionCount == 1 -> "Start mission"
+                    else -> "Start missions"
+                }, Icons.Outlined.Check, primary = true, onAction = onPrimary)
+                if (onSnooze != null) RingActionPill(
+                    "Snooze · $snoozeMinutes min", Icons.Outlined.Snooze, onAction = onSnooze)
+                AlarmSoundActions(muteControl, onMute, onEmergency)
             }
         }
     }
@@ -404,8 +424,20 @@ internal fun RingingClockReadout(
     modifier: Modifier = Modifier,
 ) {
     val spokenTime = time.format(java.time.format.DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm a"))
-    AlarmTimeReadout(time = time, use24h = use24h, capHeight = cap, ink = MaterialTheme.colorScheme.onSurface,
-        weight = ClockFace.WEIGHT_OFF, modifier = modifier.clearAndSetSemantics { contentDescription = spokenTime })
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val font = (cap.value / .74f / scale).coerceAtLeast(25f).sp
+    val text = time.format(java.time.format.DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm"))
+    Row(modifier.clearAndSetSemantics { contentDescription = spokenTime },
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+        Text(text, style = MaterialTheme.typography.displayLarge.copy(
+            fontFamily = ClockFace.family(font.value, 38f, 320),
+            fontSize = font, lineHeight = font, fontFeatureSettings = "tnum"),
+            modifier = Modifier.weight(1f, fill = false), maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                minFontSize = 24.sp, maxFontSize = font, stepSize = 2.sp))
+        if (!use24h) Text(if (time.hour < 12) "AM" else "PM",
+            Modifier.padding(start = 6.dp, bottom = cap * .10f), style = MaterialTheme.typography.headlineSmall)
+    }
 }
 
 @Composable
@@ -425,22 +457,16 @@ internal fun timedMuteControl(wake: WakeOptions, mute: AlarmMute?): MuteControl?
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AlarmSoundActions(muteControl: MuteControl?, onMute: () -> Unit, onEmergency: ((Offset) -> Unit)?) {
-    var lastControl by remember { mutableStateOf(MuteControl("Mute")) }
-    SideEffect { if (muteControl != null) lastControl = muteControl }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AnimatedVisibility(visible = muteControl != null, enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()) {
-            val control = muteControl ?: lastControl
-            RingActionPill(
-                title = control.label,
-                icon = if (control.isMuted) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
-                enabled = muteControl?.enabled == true,
-                onAction = { onMute() },
-            )
-        }
-        if (onEmergency != null) EmergencyStopButton(onEmergency)
+    if (muteControl == null && onEmergency == null) return
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (muteControl != null) androidx.compose.material3.TextButton(
+            enabled = muteControl.enabled, onClick = onMute, modifier = Modifier.weight(1f).heightIn(min = 54.dp)
+        ) { Text(muteControl.label, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+        if (onEmergency != null) Box(Modifier.weight(1f)) { EmergencyStopButton(onEmergency) }
     }
 }

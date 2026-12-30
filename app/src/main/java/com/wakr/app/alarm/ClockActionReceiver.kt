@@ -89,7 +89,7 @@ class ClockActionReceiver : BroadcastReceiver() {
     }
 }
 
-internal data class RingActionReceipt(val snoozeMinutes: Int?)
+internal data class RingActionReceipt(val snoozeMinutes: Int?, val wakeCheckAt: Long?, val snoozedUntil: Long?)
 
 internal suspend fun finishRing(
     context: Context, id: Long, at: Long, action: String, solvedMissionIndex: Int? = null,
@@ -114,10 +114,10 @@ internal suspend fun finishRing(
     AlarmService.stopOccurrence(id, at)
     val retained = updated.firstOrNull { it.id == id }
     if (retained == null) AlarmScheduler.cancel(context, id) else AlarmScheduler.schedule(context, retained)
-    if (emergency) {
-        WakeChecks.recordEmergency(context, previous, at, now)
-    } else if (!snooze) WakeChecks.onDismissed(context, previous, at, now)
-    return RingActionReceipt(previous.snoozeMinutes(fallback).takeIf { snooze })
+    if (emergency) WakeChecks.recordEmergency(context, previous, at, now)
+    val check = if (!snooze && !emergency) WakeChecks.onDismissed(context, previous, at, now) else null
+    return RingActionReceipt(previous.snoozeMinutes(fallback).takeIf { snooze }, check,
+        retained?.snoozedUntilMillis?.takeIf { snooze })
 }
 
 internal fun Alarm.snoozeMinutes(fallback: Int): Int =

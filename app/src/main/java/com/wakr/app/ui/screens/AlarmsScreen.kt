@@ -141,6 +141,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.wakr.app.core.Alarm
+import com.wakr.app.core.present
+import com.wakr.app.core.nextOverview
+import com.wakr.app.ui.AlarmNamePill
+import com.wakr.app.ui.theme.LocalWakrMotion
+import com.wakr.app.data.WakrMotion
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material.icons.outlined.Lock
 import com.wakr.app.core.WorldCity
 import com.wakr.app.ui.glass
 import com.wakr.app.ui.elasticClickable
@@ -227,12 +234,6 @@ private const val GAP_FRACTION = 8.3f / 155f - 2f * TRACKING_DELTA_AS_CAP
  * higher than the number says.
  */
 private const val SWITCH_TOUCH_INSET_DP = 8f
-/** A little shorter than the switch's 32 dp track, because level with it reads as shouting. */
-private const val DAY_CAP_DP = 23f
-/** Fixed, so the block is one width whatever the repeat pattern and the switch never shifts. */
-private const val DAY_BLOCK_DP = 91f
-/** The constant slice of space between letters. The scale is derived from it, not tuned. */
-private const val DAY_TRACKING_DP = 2.2f
 private const val VOLUME_WARNING_ENTER_MS = 260
 private const val VOLUME_WARNING_EXIT_MS = 220
 
@@ -261,6 +262,10 @@ fun AlarmsScreen(
     onSkipOnce: (Long, Long) -> Unit = { _, _ -> },
     onChangeOnce: (Long, Long, LocalTime) -> Unit = { _, _, _ -> },
 ) {
+    val motion = LocalWakrMotion.current
+    val minute by com.wakr.app.ui.rememberWallTicker(60_000L)
+    val now = remember(minute) { java.time.Instant.ofEpochMilli(minute).atZone(java.time.ZoneId.systemDefault()) }
+    val next = remember(alarms, now) { nextOverview(alarms, now) }
     val volumeWarning = rememberAlarmVolumeWarning(watchAlarmVolume)
     // Track how many cards are revealed during first-launch post-onboarding stagger
     var visibleCardsCount by remember(staggerEntranceToken) {
@@ -268,7 +273,10 @@ fun AlarmsScreen(
     }
 
     LaunchedEffect(staggerEntranceToken, alarms.size) {
-        if (staggerEntranceToken > 0) {
+        if (staggerEntranceToken > 0 && motion == WakrMotion.REDUCED) {
+            visibleCardsCount = Int.MAX_VALUE
+            onStaggerConsumed()
+        } else if (staggerEntranceToken > 0) {
             // Brief 120ms settling pause after page slide transition completes
             delay(120L)
             Log.d("AlarmStagger", "SETUP INITIAL ALARM STAGGER START count=${alarms.size}")
@@ -450,99 +458,43 @@ fun AlarmsScreen(
                 } else {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val usableWidth = maxWidth - start - end
-                        val scroll = remember { AlarmLayoutScroll() }
-                        val maxInitialOffset = with(LocalDensity.current) { 48.dp.roundToPx() }
-                        val anchor = remember(listLayout) {
-                            scroll.anchor(displayedAlarms, maxInitialOffset)
-                        }
-                        SharedTransitionLayout(Modifier.fillMaxSize().clipToBounds()) {
-                            AnimatedContent(
-                                targetState = listLayout,
-                                modifier = Modifier.fillMaxSize(),
-                                transitionSpec = {
-                                    (fadeIn(tween(220)) togetherWith fadeOut(tween(180))).using(null)
-                                },
-                                label = "Alarm layout",
-                            ) { isList ->
-                                val visibility = this
-                                val currentLayout = isList == listLayout
-                                val gridState = rememberSaveable(saver = LazyGridState.Saver) {
-                                    LazyGridState(anchor.index, anchor.offsetPx)
-                                }
-                                SideEffect { if (currentLayout) scroll.active = gridState }
-                                val columns = if (!isList && usableWidth >= 280.dp) 2 else 1
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(columns),
-                                    state = gridState,
-                                    modifier = Modifier.fillMaxSize().then(
-                                        if (currentLayout) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }
-                                    ),
-                                    userScrollEnabled = currentLayout,
-                                    contentPadding = panelPadding,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        val columns = if (!listLayout && usableWidth >= 280.dp) 2 else 1
+                        // Keep a single lazy layout and stable keys. Changing the span count preserves
+                        // the first visible alarm without composing two grids during the transition.
+                        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns), state = gridState,
+                            modifier = Modifier.fillMaxSize(), contentPadding = panelPadding,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (listLayout) 10.dp else 12.dp),
+                        ) {
+                            item(key = "next-alarm", span = {
+                                androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan)
+                            }) {
+                                if (!inSelectionMode) NextAlarmPill(next, now, onEdit, onSkipOnce, onChangeOnce, onAddAlarm)
+                            }
+                            itemsIndexed(displayedAlarms, key = { _, alarm -> alarm.id }) { index, alarm ->
+                                val visible = alarm.id !in exitingAlarmIds && index < visibleCardsCount
+                                val move = if (motion == WakrMotion.REDUCED) Modifier else Modifier.animateItem(
+                                    placementSpec = tween(motion.duration(250), easing = FastOutSlowInEasing))
+                                androidx.compose.animation.AnimatedVisibility(
+                                    modifier = move, visible = visible,
+                                    enter = fadeIn(tween(motion.duration(150))) + scaleIn(
+                                        initialScale = .97f, animationSpec = tween(motion.duration(200))),
+                                    exit = fadeOut(tween(motion.duration(160))) + scaleOut(
+                                        targetScale = .96f, animationSpec = tween(motion.duration(190))),
                                 ) {
-                                    item(key = "next-alarm", span = {
-                                        androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan)
-                                    }) {
-                                        if (!inSelectionMode) {
-                                            NextAlarmPill(alarms, onEdit, onSkipOnce, onChangeOnce, onAddAlarm)
-                                        }
-                                    }
-                                    itemsIndexed(displayedAlarms, key = { _, alarm -> alarm.id }) { index, alarm ->
-                                        val isCardVisible = alarm.id !in exitingAlarmIds && (index < visibleCardsCount)
-                                        androidx.compose.animation.AnimatedVisibility(
-                                            modifier = Modifier.animateItem(
-                                                placementSpec = spring(
-                                                    stiffness = 380f,
-                                                    dampingRatio = 0.68f,
-                                                ),
-                                            ),
-                                            visible = isCardVisible,
-                                            enter = fadeIn(tween(180)) +
-                                                scaleIn(
-                                                    initialScale = 0.86f,
-                                                    animationSpec = spring(
-                                                        dampingRatio = 0.62f,
-                                                        stiffness = 400f,
-                                                    ),
-                                                ) +
-                                                slideInVertically(
-                                                    animationSpec = spring(
-                                                        dampingRatio = 0.62f,
-                                                        stiffness = 400f,
-                                                    ),
-                                                ) { it / 10 },
-                                            exit = fadeOut(tween(260)) +
-                                                scaleOut(
-                                                    targetScale = 0.90f,
-                                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
-                                                ),
-                                        ) {
-                                            AlarmTile(
-                                                alarm = alarm,
-                                                maxTileWidth = if (isList) 640.dp else if (columns == 1) 220.dp else Dp.Infinity,
-                                                listLayout = isList,
-                                                itemModifier = Modifier.sharedBounds(
-                                                    sharedContentState = rememberSharedContentState(alarm.id),
-                                                    animatedVisibilityScope = visibility,
-                                                    boundsTransform = { _, _ -> tween(310, easing = FastOutSlowInEasing) },
-                                                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillBounds),
-                                                ),
-                                                order = order,
-                                                selected = alarm.id in selectedIds || (widePane && editingAlarm?.id == alarm.id),
-                                                inSelectionMode = inSelectionMode,
-                                                onToggle = { if (currentLayout) onToggle(alarm.id) },
-                                                onEdit = { if (currentLayout) onEdit(alarm) },
-                                                onToggleSelect = {
-                                                    if (currentLayout) {
-                                                        selectedIds = if (alarm.id in selectedIds) selectedIds - alarm.id
-                                                            else selectedIds + alarm.id
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    }
+                                    AlarmTile(
+                                        alarm = alarm, now = now, next = next?.alarm?.id == alarm.id,
+                                        maxTileWidth = if (listLayout) 640.dp else if (columns == 1) 220.dp else Dp.Infinity,
+                                        listLayout = listLayout, order = order,
+                                        selected = alarm.id in selectedIds || (widePane && editingAlarm?.id == alarm.id),
+                                        inSelectionMode = inSelectionMode,
+                                        onToggle = { onToggle(alarm.id) }, onEdit = { onEdit(alarm) },
+                                        onToggleSelect = {
+                                            selectedIds = if (alarm.id in selectedIds) selectedIds - alarm.id else selectedIds + alarm.id
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -713,7 +665,7 @@ private fun rememberMeridiemFit(
 ): MeridiemFit {
     val resolver = LocalFontFamilyResolver.current
     val density = LocalDensity.current
-    return remember(meridiem, minutes, hourCap, weight, density) {
+    return remember(meridiem, minutes, hourCap, weight, density, resolver) {
         // Measured at the size it will be drawn at, and **not** at some multiple of it.
         //
         // `getTextBounds` reports whole pixels, so measuring larger and scaling down is the obvious
@@ -736,7 +688,8 @@ private fun rememberMeridiemFit(
 
         var lo = ClockFace.CONDENSED
         var hi = 151f
-        repeat(16) {
+        // Seven iterations reach the integer width resolution of the font cache.
+        repeat(7) {
             val mid = (lo + hi) / 2f
             if (measure(mid).width < minuteInk.width) lo = mid else hi = mid
         }
@@ -760,33 +713,16 @@ private fun rememberMeridiemFit(
     }
 }
 
-private class AlarmLayoutScroll {
-    var active: LazyGridState? = null
-
-    fun anchor(alarms: List<Alarm>, maxOffset: Int): Anchor {
-        val grid = active ?: return Anchor(0, 0)
-        val visible = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == grid.firstVisibleItemIndex }
-        val position = alarms.indexOfFirst { it.id == visible?.key }
-        return Anchor(
-            if (position >= 0) position + 1 else grid.firstVisibleItemIndex.coerceIn(0, alarms.size),
-            grid.firstVisibleItemScrollOffset.coerceIn(0, maxOffset),
-        )
-    }
-
-    data class Anchor(val index: Int, val offsetPx: Int)
-}
-
-
 /** Any size would do; widths are linear in the cap, so this only sets the measurement's precision. */
 private const val REFERENCE_CAP_DP = 120f
 
 @Composable
 private fun AlarmTile(
     alarm: Alarm,
+    now: java.time.ZonedDateTime, next: Boolean,
     order: List<DayOfWeek>,
     selected: Boolean = false,
     inSelectionMode: Boolean = false,
-    itemModifier: Modifier = Modifier,
     maxTileWidth: Dp = Dp.Infinity,
     listLayout: Boolean = false,
     onToggle: () -> Unit,
@@ -796,53 +732,21 @@ private fun AlarmTile(
     val view = LocalView.current
     val windowExpanded = LocalAppWindowSizeInfo.current.isExpanded
     val armed = alarm.enabled && !alarm.pausedByGroup
-    val weightTarget = if (armed) ClockFace.WEIGHT_ON else ClockFace.WEIGHT_OFF
-    val animatedWeight by androidx.compose.animation.core.animateIntAsState(
-        targetValue = weightTarget,
-        animationSpec = tween(durationMillis = 220),
-        label = "alarmTimeWeight",
-    )
-    val animatedContainer by animateColorAsState(
-        targetValue = when {
-            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = .92f)
-            armed -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = .62f)
-            else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .88f)
-        },
-        animationSpec = tween(220),
-        label = "alarmContainer",
-    )
-    val animatedBorderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .26f),
-        animationSpec = tween(220),
-        label = "alarmBorder",
-    )
-    val animatedInk by animateColorAsState(
-        targetValue = when {
-            selected -> MaterialTheme.colorScheme.onPrimaryContainer
-            armed -> MaterialTheme.colorScheme.onPrimaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = tween(220),
-        label = "alarmInk",
-    )
-    // Separate entrance scale from the armed-state scale so creating an alarm can have its own
-    // subtle bounce without disturbing the polished enable/disable animation.
-    val cardScale = remember { Animatable(1f) }
-    var hasComposed by remember { androidx.compose.runtime.mutableStateOf(false) }
-
-    androidx.compose.runtime.LaunchedEffect(armed) {
-        if (!hasComposed) {
-            hasComposed = true
-            return@LaunchedEffect
-        }
-        cardScale.snapTo(if (armed) .985f else 1.015f)
-        cardScale.animateTo(
-            if (armed) 1.018f else .982f,
-            animationSpec = spring(dampingRatio = .72f, stiffness = 520f),
-        )
-        cardScale.animateTo(1f, spring(dampingRatio = .82f, stiffness = 430f))
+    val colors = MaterialTheme.colorScheme
+    val motion = LocalWakrMotion.current
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val summary = remember(alarm, now, order, locale) { alarm.present(now, order, locale) }
+    val badge = summary.status.orEmpty()
+    // Interpolate only the painted surface. Creating a different variable typeface on every
+    // animation frame also invalidates the measured clock and day labels.
+    val weight = if (armed) ClockFace.WEIGHT_ON else ClockFace.WEIGHT_OFF
+    val ink = if (armed) colors.onSurface else colors.onSurfaceVariant.copy(alpha = .78f)
+    val activeColor = when {
+        selected || next -> colors.primaryContainer
+        else -> colors.surfaceContainerHigh
     }
-
+    val fill = androidx.compose.animation.core.animateFloatAsState(
+        if (armed || selected) 1f else 0f, animationSpec = tween(motion.duration(230)), label = "Arm alarm")
     val use24h = com.wakr.app.ui.LocalAlarmCards24Hour.current
     val hour12 = if (use24h) alarm.time.hour else (alarm.time.hour % 12).takeIf { it != 0 } ?: 12
     val meridiem = if (use24h) "" else if (alarm.time.hour < 12) "AM" else "PM"
@@ -855,28 +759,29 @@ private fun AlarmTile(
     val timeToDays = hourCap * MERIDIEM_GAP_FRACTION - SWITCH_TOUCH_INSET_DP.dp - ALARM_DIGIT_BOTTOM_BLEED_DP.dp
     val tileHeight = inset * 2 + hourCap + timeToDays + SWITCH_ROW_VISIBLE_DP.dp
 
-    val badge = listOfNotNull("Temporary".takeIf { alarm.temporary },
-        "Paused".takeIf { alarm.pausedByGroup || (alarm.wake.pausedUntilEpochDay ?: Long.MIN_VALUE) >
-            java.time.LocalDate.now(alarm.scheduleZone(java.time.ZoneId.systemDefault())).toEpochDay() }).joinToString(" · ")
-    val textHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
-        (if (alarm.label.isBlank()) 0.sp else 24.sp).toDp() + (if (badge.isEmpty()) 0.sp else 22.sp).toDp()
+    val textHeight = with(LocalDensity.current) {
+        // Reserve the same capsule band for both tiles, including an unnamed neighbour.
+        if (listLayout) 0.dp else 8.dp + 22.sp.toDp() + (if (badge.isEmpty()) 0.sp else 20.sp).toDp()
     }
+    val shape = RoundedCornerShape(24.dp)
     Surface(
-        color = Color.Transparent,
-        shape = RoundedCornerShape(24.dp),
-        border = null,
-        shadowElevation = 0.dp,
-        modifier = itemModifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .graphicsLayer {
-                val scale = cardScale.value
-                scaleX = scale
-                scaleY = scale
-            }
-            .background(animatedContainer, RoundedCornerShape(24.dp))
-            .border(if (selected) 2.dp else 1.25.dp, animatedBorderColor, RoundedCornerShape(24.dp))
+        color = Color.Transparent, shape = shape, shadowElevation = 0.dp,
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, colors.primary) else null,
+        modifier = Modifier.fillMaxWidth()
             .then(if (listLayout) Modifier else Modifier.height(tileHeight + textHeight))
+            .clip(shape)
+            .drawBehind {
+                val p = fill.value
+                if (p < 1f) drawRect(colors.surfaceContainer)
+                if (p >= 1f) drawRect(activeColor)
+                else if (p > 0f) {
+                    val insetX = 38.dp.toPx()
+                    val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) size.width - insetX else insetX
+                    val y = if (listLayout) size.height * .5f else size.height - 34.dp.toPx()
+                    drawCircle(activeColor, radius = size.maxDimension * 1.42f * p,
+                        center = androidx.compose.ui.geometry.Offset(x, y))
+                }
+            }
             .combinedClickable(
                 onClick = {
                     if (inSelectionMode) {
@@ -922,29 +827,27 @@ private fun AlarmTile(
                         }
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = animatedContainer,
-                        checkedTrackColor = animatedInk,
+                        checkedThumbColor = colors.onPrimary,
+                        checkedTrackColor = colors.primary,
                         checkedBorderColor = Color.Transparent,
-                        uncheckedThumbColor = animatedInk,
-                        uncheckedTrackColor = Color.Transparent,
-                        uncheckedBorderColor = animatedInk,
+                        uncheckedThumbColor = ink,
+                        uncheckedTrackColor = colors.surfaceContainerHighest,
+                        uncheckedBorderColor = Color.Transparent,
                     ),
                 )
             }
             if (listLayout) {
-                AlarmListRow(alarm, order, hour12, meridiem, badge, selected, animatedInk, animatedWeight, toggle)
+                AlarmListRow(alarm, summary, hour12, meridiem, selected, next, armed, ink, tileWidth, toggle)
             } else {
                 val gridFit = checkNotNull(fit)
                 Box(Modifier.fillMaxSize()) {
                     Column(
-                        Modifier.align(Alignment.TopCenter).height(inset + textHeight).padding(horizontal = 38.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        Modifier.align(Alignment.TopCenter).height(inset + textHeight).padding(start = if (selected) 38.dp else inset, end = inset),
+                        horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        if (alarm.label.isNotBlank()) Text(alarm.label,
-                            color = animatedInk, style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        if (badge.isNotEmpty()) Text(badge, color = animatedInk, style = MaterialTheme.typography.labelMedium,
+                        if (alarm.label.isNotBlank()) AlarmNamePill(alarm.label, next, armed)
+                        if (badge.isNotEmpty()) Text(badge, color = ink, style = MaterialTheme.typography.labelMedium,
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     if (selected) {
@@ -974,7 +877,7 @@ private fun AlarmTile(
                     ) {
                         AlarmTimeReadout(
                             time = alarm.time, use24h = use24h, capHeight = hourCap,
-                            ink = animatedInk, weight = animatedWeight,
+                            ink = ink, weight = weight,
                             modifier = Modifier.fillMaxWidth().padding(start = gridFit.padStart, end = gridFit.padEnd),
                         )
 
@@ -983,7 +886,9 @@ private fun AlarmTile(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            DayLetters(alarm, order, animatedInk, (tileWidth - inset * 2 - 60.dp).coerceIn(1.dp, DAY_BLOCK_DP.dp))
+                            Text(summary.repeat, Modifier.weight(1f), color = ink,
+                                style = MaterialTheme.typography.labelLarge, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             toggle()
                         }
                     }
@@ -995,78 +900,41 @@ private fun AlarmTile(
 
 @Composable
 private fun AlarmListRow(
-    alarm: Alarm,
-    order: List<DayOfWeek>,
-    hour: Int,
-    meridiem: String,
-    badge: String,
-    selected: Boolean,
-    ink: Color,
-    weight: Int,
-    toggle: @Composable () -> Unit,
+    alarm: Alarm, summary: com.wakr.app.core.AlarmPresentation, hour: Int, meridiem: String,
+    selected: Boolean, next: Boolean, enabled: Boolean, ink: Color, tileWidth: Dp, toggle: @Composable () -> Unit,
 ) {
-    val rowScale = 1.3f
-    val timeCap = 36.dp * rowScale
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp * rowScale),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        AlarmListTime(alarm, order, hour, meridiem, badge, selected, ink, weight, timeCap, rowScale,
-            Modifier.weight(1f).align(Alignment.Top))
-        toggle()
-    }
-}
-
-@Composable
-private fun AlarmListTime(
-    alarm: Alarm, order: List<DayOfWeek>, hour: Int, meridiem: String,
-    badge: String, selected: Boolean, ink: Color, weight: Int, timeCap: Dp, rowScale: Float, modifier: Modifier,
-) {
-    val numeralStyle = ClockFace.numerals(timeCap, ClockFace.CONDENSED, weight, tracking = ClockFace.CONDENSED_TRACKING)
-    val firstInk = rememberInkBounds((hour / 10).toString(), numeralStyle)
-    val lastInk = rememberInkBounds((alarm.time.minute % 10).toString(), numeralStyle)
-    // Measure the time and its weekday run together so changes to the digits cannot shift the
-    // weekday edges on a later frame. Meridiem sits beside the measured area.
-    SubcomposeLayout(modifier) { constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val digits = subcompose("time") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                AnimatedAlarmNumber(hour, timeCap, ink, weight)
-                CapText(":", capHeight = timeCap, color = ink, width = ClockFace.CONDENSED, tracking = ClockFace.CONDENSED_TRACKING)
-                AnimatedAlarmNumber(alarm.time.minute, timeCap, ink, weight)
-            }
-        }.single().measure(loose)
-        val period = if (meridiem.isNotEmpty()) subcompose("meridiem") {
-            Text(meridiem, Modifier.padding(start = 5.dp), color = ink, style = MaterialTheme.typography.labelMedium)
-        }.single().measure(loose.copy(maxWidth = (loose.maxWidth - digits.width).coerceAtLeast(0))) else null
-        val left = firstInk.left.roundToInt()
-        val width = (digits.width - left - lastInk.right.roundToInt()).coerceAtLeast(1)
-        val days = subcompose("weekdays") {
-            DayLetters(alarm, order, ink, blockWidth = width.toDp(), capHeight = 14.dp * rowScale, alignInk = true)
-        }.single().measure(loose)
-        val nameX = left + days.width + 8.dp.roundToPx()
-        val details = subcompose("details") {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (alarm.label.isNotBlank()) AlarmNamePill(alarm.label, next, enabled)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (alarm.label.isNotBlank()) Text("·", color = ink)
-                Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (alarm.label.isNotBlank()) Text(alarm.label, color = ink, style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (badge.isNotEmpty()) Text(badge, color = ink, style = MaterialTheme.typography.labelMedium,
-                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                val stamp = remember(hour, alarm.time, meridiem) {
+                    (if (meridiem.isBlank()) "%02d:%02d" else "%d:%02d").format(hour, alarm.time.minute)
                 }
-                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+                val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val size = ((tileWidth.value - 102f - (if (selected) 34f else 0f)) / (3.3f * scale))
+                    .coerceIn(18f, 46f)
+                Text(stamp, color = ink, maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontFamily = ClockFace.family(48f, width = 72f, weight = 460),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight(460),
+                        fontFeatureSettings = "tnum", fontSize = size.sp, lineHeight = (size + 4f).sp))
+                if (meridiem.isNotEmpty()) Text(meridiem, color = ink, style = MaterialTheme.typography.titleMedium)
             }
-        }.single().measure(loose.copy(maxWidth = (loose.maxWidth - nameX).coerceAtLeast(0)))
-        val timeHeight = maxOf(digits.height, period?.height ?: 0)
-        val dayTop = timeHeight + (6.dp * rowScale).roundToPx()
-        val lowerHeight = maxOf(days.height, details.height)
-        layout(constraints.maxWidth, dayTop + lowerHeight) {
-            digits.placeRelative(0, timeHeight - digits.height)
-            period?.placeRelative(digits.width, timeHeight - period.height)
-            days.placeRelative(left, dayTop + (lowerHeight - days.height) / 2)
-            details.placeRelative(nameX, dayTop + (lowerHeight - details.height) / 2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (summary.locked) Icon(Icons.Outlined.Lock, "Protected", Modifier.size(15.dp), tint = colors.primary)
+                val details = listOfNotNull(summary.repeat, summary.status, when (summary.missions) {
+                    0 -> null
+                    1 -> "1 mission"
+                    else -> "${summary.missions} missions"
+                }).joinToString(" · ")
+                Text(details, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
         }
+        if (selected) Icon(Icons.Rounded.Check, "Selected", tint = colors.primary)
+        toggle()
     }
 }
 
@@ -1391,85 +1259,6 @@ private fun AnimatedAlarmDigit(
         }
     }
 }
-
-/**
- * The repeat days, on the switch's own line.
- *
- * ## One text run, so the spacing is the font's
- *
- * Two earlier attempts gave each letter its own fixed-width box: first every box the same, then
- * each box sized to its own advance. Both are the same mistake in different clothes. A box
- * boundary is a wall the shaper cannot see across, so the side bearings the type designer drew get
- * overridden by an invented cell width and no kerning pair can apply. Equal boxes put 6.9 dp beside
- * `F` and 2.3 dp beside `T`; advance-sized boxes still left slack around every inactive letter,
- * because a light glyph is narrower than the bold cell it was centred in.
- *
- * So all seven are **one** [AnnotatedString], each letter a span carrying its own weight and
- * colour. The text engine then spaces them exactly as the font says to, which is the only
- * definition of "even" that the eye agrees with.
- *
- * ## And the block still cannot change width
- *
- * The switch sits beside this and must land in the same place on every tile, so the run is squeezed
- * to [DAY_BLOCK_DP] by a scale *derived* from its own measured width rather than tuned. A tile with
- * more bold letters squeezes a fraction harder (about 1.5 % between the extremes, some 0.2 dp on
- * a letter), and the block, and so the switch, does not move at all.
- *
- * [DAY_TRACKING_DP] is inside that squeeze, so tightening it hands the space straight to the
- * letters: block width fixed, tracking down, glyphs wider.
- */
-@Composable
-private fun DayLetters(
-    alarm: Alarm,
-    order: List<DayOfWeek>,
-    ink: Color,
-    blockWidth: Dp = DAY_BLOCK_DP.dp,
-    capHeight: Dp = if (blockWidth < 80.dp) 19.dp else DAY_CAP_DP.dp,
-    alignInk: Boolean = false,
-) {
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val bold = ClockFace.capitals(capHeight, ClockFace.CONDENSED, weight = DAY_WEIGHT_ON)
-    val light = ClockFace.capitals(capHeight, ClockFace.CONDENSED, weight = DAY_WEIGHT_OFF)
-
-    val text = remember(alarm.days, alarm.isOneShot, order, ink, bold, light) {
-        buildAnnotatedString {
-            order.forEach { day ->
-                val on = !alarm.isOneShot && day in alarm.days
-                withStyle(
-                    SpanStyle(
-                        // Weight is the state here too, matching the numerals above.
-                        fontFamily = (if (on) bold else light).fontFamily,
-                        color = if (on) ink else ink.copy(alpha = 0.30f),
-                    )
-                ) {
-                    append(day.name.take(1))
-                }
-            }
-        }
-    }
-
-    // Tracking in em, so it rides the type size the way the rest of the face's tracking does.
-    val style = bold.copy(
-        letterSpacing = with(density) { (DAY_TRACKING_DP.dp / bold.fontSize.toDp()).em },
-    )
-    val advance = measurer.measure(text, style).size.width.toFloat()
-    val (left, right) = if (alignInk) {
-        val first = order.first()
-        val last = order.last()
-        val firstStyle = style.copy(fontFamily = (if (first in alarm.days) bold else light).fontFamily)
-        val lastStyle = style.copy(fontFamily = (if (last in alarm.days) bold else light).fontFamily)
-        rememberInkBounds(first.name.take(1), firstStyle).left to rememberInkBounds(last.name.take(1), lastStyle).right
-    } else 0f to 0f
-    val scaleX = with(density) { blockWidth.toPx() / (advance - left - right).coerceAtLeast(1f) }
-
-    StretchedCaps(text = text, style = style, capHeight = capHeight, scaleX = scaleX,
-        modifier = if (alignInk) Modifier.offset { IntOffset(-(left * scaleX).roundToInt(), 0) } else Modifier)
-}
-
-/** Weight is the state, the same way it is on the numerals above. Not a second colour ramp. */
-private const val DAY_WEIGHT_ON = 700
-private const val DAY_WEIGHT_OFF = 400
 
 @Composable
 private fun EmptyAlarmState(

@@ -75,12 +75,13 @@ internal object WakeChecks {
         else manager.setWindow(AlarmManager.RTC_WAKEUP, due, 60_000, action)
     }
 
-    suspend fun onDismissed(c: Context, alarm: Alarm, at: Long, now: Long): Unit = mutex.withLock {
-        if (alarm.isWakeCheckRetry || !RuntimeAlarms.unlocked(c)) return
+    suspend fun onDismissed(c: Context, alarm: Alarm, at: Long, now: Long): Long? = mutex.withLock {
+        if (alarm.isWakeCheckRetry || !RuntimeAlarms.unlocked(c)) return@withLock null
         ClockStore(c).putWakeLog(log(alarm, at, now, WakeOutcome.DISMISSED))
-        if (alarm.wake.stillAwakeChecksCount <= 0) return
-        save(c, Check(alarm, now + alarm.wake.stillAwakeDelayMin.coerceIn(3, 15) * 60_000, now,
-            alarm.wake.stillAwakeChecksCount))
+        if (alarm.wake.stillAwakeChecksCount <= 0) return@withLock null
+        val due = now + alarm.wake.stillAwakeDelayMin.coerceIn(3, 15) * 60_000L
+        save(c, Check(alarm, due, now, alarm.wake.stillAwakeChecksCount))
+        due
     }
 
     suspend fun recordEmergency(c: Context, alarm: Alarm, at: Long, now: Long) = mutex.withLock {

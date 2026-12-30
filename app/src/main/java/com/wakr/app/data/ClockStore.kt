@@ -284,6 +284,10 @@ class ClockStore internal constructor(private val prefs: DataStore<Preferences>)
 
 /* ── Settings ⇄ preferences ─────────────────────────────────────────────────────────────────── */
 
+private val Preferences.hasSavedTheme: Boolean
+    get() = this[booleanPreferencesKey("dynamicColor")] != null || this[stringPreferencesKey("palette")] != null ||
+        this[stringPreferencesKey("darkMode")] != null || this[booleanPreferencesKey("amoled")] != null
+
 internal fun Preferences.toSettings() = ClockSettings(
     alarms = AlarmSettings(
         silenceAfterMinutes = this[intPreferencesKey("silenceAfter")] ?: 10,
@@ -306,10 +310,12 @@ internal fun Preferences.toSettings() = ClockSettings(
         ),
     ),
     theme = ThemeSettings(
-        dynamicColor = this[booleanPreferencesKey("dynamicColor")] ?: true,
+        dynamicColor = this[booleanPreferencesKey("dynamicColor")] ?: hasSavedTheme,
+        style = enumOr(this[stringPreferencesKey("wakrStyle")], if (hasSavedTheme) WakrStyle.PALETTE else WakrStyle.FIRST_LIGHT),
+        motion = enumOr(this[stringPreferencesKey("wakrMotion")], WakrMotion.EXPRESSIVE),
         palette = enumOr(this[stringPreferencesKey("palette")], Palette.CONCEPT),
-        darkMode = enumOr(this[stringPreferencesKey("darkMode")], DarkMode.SYSTEM),
-        amoledBlack = this[booleanPreferencesKey("amoled")] ?: false,
+        darkMode = enumOr(this[stringPreferencesKey("darkMode")], if (hasSavedTheme) DarkMode.SYSTEM else DarkMode.DARK),
+        amoledBlack = this[booleanPreferencesKey("amoled")] ?: !hasSavedTheme,
     ),
     defaultStartupPage = enumOr(this[stringPreferencesKey("defaultStartupPage")], DefaultStartupPage.ALARMS),
     hasCompletedInitialSetup = this[booleanPreferencesKey("hasCompletedInitialSetup")] ?: false,
@@ -334,6 +340,8 @@ internal fun androidx.datastore.preferences.core.MutablePreferences.writeSetting
     this[stringPreferencesKey("timerPresetSeconds")] = s.timers.presets.joinToString(",")
     this[booleanPreferencesKey("dynamicColor")] = s.theme.dynamicColor
     this[stringPreferencesKey("palette")] = s.theme.palette.name
+    this[stringPreferencesKey("wakrStyle")] = s.theme.style.name
+    this[stringPreferencesKey("wakrMotion")] = s.theme.motion.name
     this[stringPreferencesKey("darkMode")] = s.theme.darkMode.name
     this[booleanPreferencesKey("amoled")] = s.theme.amoledBlack
     this[stringPreferencesKey("defaultStartupPage")] = s.defaultStartupPage.name

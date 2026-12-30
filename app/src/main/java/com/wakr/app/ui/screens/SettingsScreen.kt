@@ -83,6 +83,10 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Timer
 import com.wakr.app.ui.theme.Palette
+import com.wakr.app.ui.theme.wakrScheme
+import com.wakr.app.data.WakrStyle
+import com.wakr.app.data.WakrMotion
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.rounded.Check
@@ -224,20 +228,30 @@ fun SettingsScreen(
                     },
                 )
                 SettingsDivider()
+                SettingsNavigateRow(
+                    icon = Icons.Outlined.SettingsBrightness,
+                    title = "Motion",
+                    subtitle = "Transitions and animation intensity",
+                    trailing = settings.theme.motion.label,
+                    onClick = { picker = SettingsPicker.MOTION },
+                )
+                SettingsDivider()
                 PalettePickerRow(
                     dark = when (settings.theme.darkMode) {
                         DarkMode.SYSTEM -> isSystemInDarkTheme()
                         DarkMode.LIGHT -> false
                         DarkMode.DARK -> true
                     },
-                    dynamic = settings.theme.dynamicColor,
+                    style = settings.theme.style,
+                onStyle = { value -> onChange { it.copy(theme = it.theme.copy(style = value, dynamicColor = false)) } },
+                dynamic = settings.theme.dynamicColor,
                     selected = settings.theme.palette,
                     onDynamic = {
-                        onChange { it.copy(theme = it.theme.copy(dynamicColor = true)) }
+                        onChange { it.copy(theme = it.theme.copy(dynamicColor = true, style = WakrStyle.PALETTE)) }
                     },
                     onSelect = { value ->
                         onChange {
-                            it.copy(theme = it.theme.copy(palette = value, dynamicColor = false))
+                            it.copy(theme = it.theme.copy(palette = value, dynamicColor = false, style = WakrStyle.PALETTE))
                         }
                     },
                 )
@@ -383,6 +397,14 @@ fun SettingsScreen(
 
     picker?.let { current ->
         when (current) {
+            SettingsPicker.MOTION -> ChoicePickerDialog(
+                title = "Motion", value = settings.theme.motion, options = WakrMotion.entries, label = { it.label },
+                onDismiss = { picker = null },
+                onSelect = { mode ->
+                    onChange { it.copy(theme = it.theme.copy(motion = mode)) }
+                    picker = null
+                },
+            )
             SettingsPicker.THEME -> ThemePickerDialog(
                 value = settings.theme.darkMode,
                 onDismiss = { picker = null },
@@ -630,7 +652,7 @@ private fun Modifier.expandedSettingsTile(): Modifier = if (LocalSettingsCategor
 } else this
 
 private enum class SettingsPicker {
-    ALARM_CARD_FORMAT, ALARM_LAYOUT, MISSED_ALARMS, THEME, SILENCE, SNOOZE, WEEK_START, PRIVACY, PRESETS, STARTUP_PAGE,
+    MOTION, ALARM_CARD_FORMAT, ALARM_LAYOUT, MISSED_ALARMS, THEME, SILENCE, SNOOZE, WEEK_START, PRIVACY, PRESETS, STARTUP_PAGE,
 }
 
 @Composable
@@ -856,6 +878,8 @@ private fun SettingsDivider() {
 private fun PalettePickerRow(
     dark: Boolean,
     dynamic: Boolean,
+    style: WakrStyle,
+    onStyle: (WakrStyle) -> Unit,
     selected: Palette,
     onDynamic: () -> Unit,
     onSelect: (Palette) -> Unit,
@@ -891,9 +915,13 @@ private fun PalettePickerRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 76.dp),
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            listOf(WakrStyle.FIRST_LIGHT, WakrStyle.MONOCHROME).forEach { option ->
+                PaletteSwatch(option.label, wakrScheme(option, dark).primary,
+                    !dynamic && style == option) { onStyle(option) }
+            }
             if (wallpaper != null) {
                 PaletteSwatch(
                     name = "Wallpaper",
@@ -906,7 +934,7 @@ private fun PalettePickerRow(
                 PaletteSwatch(
                     name = palette.displayName,
                     color = paletteSwatchColor(palette, dark),
-                    selected = !dynamic && palette == selected,
+                    selected = !dynamic && style == WakrStyle.PALETTE && palette == selected,
                     onClick = { onSelect(palette) },
                 )
             }
@@ -923,7 +951,7 @@ private fun PaletteSwatch(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(68.dp),
+        modifier = Modifier.widthIn(min = 74.dp),
     ) {
         Box(
             modifier = Modifier
@@ -942,7 +970,7 @@ private fun PaletteSwatch(
                 Icon(
                     Icons.Rounded.Check,
                     contentDescription = "Selected $name theme",
-                    tint = Color.White,
+                    tint = if (color.luminance() > .42f) Color.Black else Color.White,
                     modifier = Modifier.size(24.dp),
                 )
             }

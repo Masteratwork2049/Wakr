@@ -38,6 +38,8 @@ object WidgetColours {
                 val t = appSettings.theme
                 if (t.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     dynamic(context, dark)
+                } else if (t.style != com.wakr.app.data.WakrStyle.PALETTE) {
+                    com.wakr.app.ui.theme.wakrScheme(t.style, dark)
                 } else if (dark) t.palette.dark else t.palette.light
             }
             config.colour == ColourSource.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->

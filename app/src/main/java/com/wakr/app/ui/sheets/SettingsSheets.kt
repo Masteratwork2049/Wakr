@@ -52,6 +52,9 @@ import com.wakr.app.data.SILENT
 import com.wakr.app.data.WeekStart
 import com.wakr.app.data.formatPresetLabel
 import com.wakr.app.ui.theme.Palette
+import com.wakr.app.ui.theme.wakrScheme
+import com.wakr.app.data.WakrStyle
+import com.wakr.app.data.WakrMotion
 import com.wakr.app.ui.elasticClickable
 import com.wakr.app.widget.ClockWidgetProvider
 import com.wakr.app.widget.WidgetEntryPoints
@@ -93,11 +96,13 @@ fun AppSettingsSheet(
                 onChange = { value -> onChange { it.copy(theme = it.theme.copy(amoledBlack = value)) } },
             )
             PaletteRow(
+                style = settings.theme.style,
+                onStyle = { value -> onChange { it.copy(theme = it.theme.copy(style = value, dynamicColor = false)) } },
                 dynamic = settings.theme.dynamicColor,
                 selected = settings.theme.palette,
-                onDynamic = { onChange { it.copy(theme = it.theme.copy(dynamicColor = true)) } },
+                onDynamic = { onChange { it.copy(theme = it.theme.copy(dynamicColor = true, style = WakrStyle.PALETTE)) } },
                 onSelect = { value ->
-                    onChange { it.copy(theme = it.theme.copy(palette = value, dynamicColor = false)) }
+                    onChange { it.copy(theme = it.theme.copy(palette = value, dynamicColor = false, style = WakrStyle.PALETTE)) }
                 },
             )
 
@@ -418,6 +423,8 @@ private fun FullScreenIntentRow() {
 @Composable
 private fun PaletteRow(
     dynamic: Boolean,
+    style: WakrStyle,
+    onStyle: (WakrStyle) -> Unit,
     selected: Palette,
     onDynamic: () -> Unit,
     onSelect: (Palette) -> Unit,
@@ -438,6 +445,9 @@ private fun PaletteRow(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 24.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        items(listOf(WakrStyle.FIRST_LIGHT, WakrStyle.MONOCHROME), key = { it.name }) { option ->
+            Swatch(option.label, wakrScheme(option, dark), !dynamic && style == option) { onStyle(option) }
+        }
         if (wallpaper != null) {
             item(key = "wallpaper") {
                 Swatch("Wallpaper", wallpaper, dynamic, onDynamic)
@@ -447,7 +457,7 @@ private fun PaletteRow(
             Swatch(
                 name = palette.displayName,
                 scheme = if (dark) palette.dark else palette.light,
-                selected = !dynamic && palette == selected,
+                selected = !dynamic && style == WakrStyle.PALETTE && palette == selected,
                 onClick = { onSelect(palette) },
             )
         }
@@ -528,16 +538,14 @@ fun StopwatchSettingsSheet(
                 onChange = { v -> onChange { it.copy(theme = it.theme.copy(amoledBlack = v)) } },
             )
 
-            // Always on show, with the wallpaper as the first swatch rather than as a switch
-            // somewhere above them. Hiding the palettes behind "wallpaper colours: off" meant that
-            // on a fresh install, where wallpaper colour is the default, the theme picker looked
-            // like it did not exist.
             PaletteRow(
+                style = settings.theme.style,
+                onStyle = { value -> onChange { it.copy(theme = it.theme.copy(style = value, dynamicColor = false)) } },
                 dynamic = settings.theme.dynamicColor,
                 selected = settings.theme.palette,
-                onDynamic = { onChange { it.copy(theme = it.theme.copy(dynamicColor = true)) } },
+                onDynamic = { onChange { it.copy(theme = it.theme.copy(dynamicColor = true, style = WakrStyle.PALETTE)) } },
                 onSelect = { v ->
-                    onChange { it.copy(theme = it.theme.copy(palette = v, dynamicColor = false)) }
+                    onChange { it.copy(theme = it.theme.copy(palette = v, dynamicColor = false, style = WakrStyle.PALETTE)) }
                 },
             )
 

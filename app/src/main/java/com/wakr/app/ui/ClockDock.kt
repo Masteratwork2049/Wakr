@@ -66,18 +66,18 @@ fun ClockDock(
     enableGlow: Boolean = true,
     pagePosition: (() -> Float)? = null,
 ) {
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val blue = MaterialTheme.colorScheme.primary
     val dockTint = if (dark) MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f) else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .84f)
 
     val addAlpha by animateFloatAsState(
         targetValue = if (showAdd) 1f else 0f,
-        animationSpec = tween(180),
+        animationSpec = tween(motion.duration(180)),
         label = "addAlpha",
     )
     val addScale by animateFloatAsState(
         targetValue = if (showAdd) 1f else .78f,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 620f),
+        animationSpec = tween(motion.duration(190)),
         label = "addScale",
     )
 
@@ -90,7 +90,7 @@ fun ClockDock(
         val dockWidth = minOf(DOCK_WIDTH, (maxWidth - addSize - FAB_GAP).coerceAtLeast(0.dp))
         val dockShift by animateDpAsState(
             targetValue = if (showAdd) 0.dp else (addSize + FAB_GAP) / 2,
-            animationSpec = spring(dampingRatio = 0.86f, stiffness = 560f),
+            animationSpec = tween(motion.duration(230)),
             label = "dockShift",
         )
 
@@ -107,6 +107,7 @@ fun ClockDock(
                     .height(DOCK_HEIGHT)
                     .graphicsLayer { translationX = dockShift.toPx() }
                     .luminousElasticClickable(
+                        showGlow = enableGlow,
                         shape = RoundedCornerShape(DOCK_HEIGHT / 2),
                         maxStretchPercent = 0.06f,
                         maxTranslateDp = 1.8.dp,
@@ -143,7 +144,7 @@ fun ClockDock(
                             .size(indicatorSize)
                             .clip(CircleShape)
                             .background(
-                                if (dark) Color(0xFF24303B) else Color.White.copy(alpha = .99f)
+                                MaterialTheme.colorScheme.primaryContainer
                             ),
                     )
                     Row(
@@ -155,7 +156,7 @@ fun ClockDock(
                             DockItem(
                                 tab = d,
                                 selected = d == selected,
-                                iconColor = if (dark) Color.White.copy(alpha = .94f) else blue,
+                                iconColor = MaterialTheme.colorScheme.onSurface,
                                 onClick = { onSelect(d) },
                             )
                         }
@@ -172,6 +173,7 @@ fun ClockDock(
                         scaleY = addScale
                     }
                     .luminousElasticClickable(
+                        showGlow = enableGlow,
                         enabled = showAdd,
                         shape = CircleShape,
                         maxStretchPercent = 0.08f,
@@ -182,8 +184,7 @@ fun ClockDock(
                     .clip(CircleShape)
                     .glass(
                         CircleShape,
-                        if (dark) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .72f)
-                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = .58f),
+                        MaterialTheme.colorScheme.primary,
                         .92f,
                         shadowElevation = if (enableGlow) 18.dp else 0.dp,
                     )
@@ -197,7 +198,7 @@ fun ClockDock(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(31.dp))
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(31.dp))
             }
         }
     }
@@ -205,6 +206,7 @@ fun ClockDock(
 
 @Composable
 private fun RowScope.DockItem(tab: Tab, selected: Boolean, iconColor: Color, onClick: () -> Unit) {
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
     var tapCount by remember { mutableIntStateOf(0) }
     var previouslySelected by remember { mutableStateOf(selected) }
     // A swipe selects a destination without invoking onClick. Use the same icon
@@ -216,12 +218,12 @@ private fun RowScope.DockItem(tab: Tab, selected: Boolean, iconColor: Color, onC
     val rotation = remember { Animatable(0f) }
     val selectedScale by animateFloatAsState(
         targetValue = if (selected) 1f else .94f,
-        animationSpec = tween(180),
+        animationSpec = tween(motion.duration(180)),
         label = "dockScale",
     )
 
     LaunchedEffect(tapCount) {
-        if (tapCount == 0) return@LaunchedEffect
+        if (tapCount == 0 || motion != com.wakr.app.data.WakrMotion.EXPRESSIVE) return@LaunchedEffect
         if (tab == Tab.TIMERS || tab == Tab.MORNING) {
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
                 val target = ((rotation.value / 180f).toInt() + 1) * 180f
@@ -275,14 +277,14 @@ private fun RowScope.DockItem(tab: Tab, selected: Boolean, iconColor: Color, onC
         if (tab == Tab.WORLD) {
             RotatingGlobe(
                 phase = { rotation.value },
-                tint = if (selected) MaterialTheme.colorScheme.onSurface else iconColor,
+                tint = if (selected) MaterialTheme.colorScheme.primary else iconColor,
                 modifier = Modifier.size(27.dp).graphicsLayer { scaleX = selectedScale; scaleY = selectedScale }
                     .clearAndSetSemantics { contentDescription = tab.label },
             )
         } else if (tab == Tab.STOPWATCH) {
             StopwatchDockIcon(
                 phase = { rotation.value },
-                tint = if (selected) MaterialTheme.colorScheme.onSurface else iconColor,
+                tint = if (selected) MaterialTheme.colorScheme.primary else iconColor,
                 modifier = Modifier.size(27.dp).graphicsLayer { scaleX = selectedScale; scaleY = selectedScale }
                     .clearAndSetSemantics { contentDescription = tab.label },
             )
@@ -290,7 +292,7 @@ private fun RowScope.DockItem(tab: Tab, selected: Boolean, iconColor: Color, onC
         Icon(
             imageVector = tab.icon,
             contentDescription = tab.label,
-            tint = if (selected) MaterialTheme.colorScheme.onSurface else iconColor,
+            tint = if (selected) MaterialTheme.colorScheme.primary else iconColor,
             modifier = Modifier
                 .size(27.dp)
                 .graphicsLayer {

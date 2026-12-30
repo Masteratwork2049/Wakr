@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.wakr.app.core.isPreRingProtected
 import com.wakr.app.core.missionsRemaining
@@ -94,12 +94,10 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     private val store = ClockStore(app)
     private val ctx get() = getApplication<Application>()
 
-    private val initialSettings: ClockSettings = runBlocking {
-        store.settingsNow()
-    }
-
-    val settings: StateFlow<ClockSettings> =
-        store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, initialSettings)
+    // Wait for the first stored value without blocking Android's main thread or briefly
+    // composing the onboarding page on an existing installation.
+    val settings: StateFlow<ClockSettings?> =
+        store.settings.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val alarms: StateFlow<List<Alarm>> =
         store.alarms.map { list -> list.filterNot { it.isWakeCheckRetry } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     internal val routines = store.routines
@@ -114,17 +112,9 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     private val _stopwatch = MutableStateFlow(Stopwatch())
     val stopwatch: StateFlow<Stopwatch> = _stopwatch.asStateFlow()
 
-    private val _isSettingsLoaded = MutableStateFlow(false)
-    val isSettingsLoaded: StateFlow<Boolean> = _isSettingsLoaded.asStateFlow()
-
     val homeZone: ZoneId = ZoneId.systemDefault()
 
     init {
-        viewModelScope.launch {
-            store.settings.collect {
-                _isSettingsLoaded.value = true
-            }
-        }
         viewModelScope.launch {
             store.stopwatch.collect { sw ->
                 _stopwatch.value = sw
@@ -132,7 +122,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         }
         // The first run has never scheduled anything, and a reinstall wipes AlarmManager. Doing it
         // on launch is cheap and covers both without a separate first-run flag.
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             Notifications.ensureChannels(ctx)
             AlarmScheduler.scheduleAll(ctx, com.wakr.app.alarm.RuntimeAlarms.read(ctx))
             TimerRuntime.restore(ctx)
@@ -394,6 +384,6 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         time = LocalTime.of(7, 0),
         label = "",
         days = emptySet<DayOfWeek>(),
-        wake = com.wakr.app.core.WakeOptions(repeatMissedCount = settings.value.alarms.defaultMissedAlarmRepeats),
+        wake = com.wakr.app.core.WakeOptions(repeatMissedCount = settings.value?.alarms?.defaultMissedAlarmRepeats ?: 0),
     )
 }

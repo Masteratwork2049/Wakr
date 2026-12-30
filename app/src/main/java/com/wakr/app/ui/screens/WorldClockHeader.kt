@@ -140,10 +140,12 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
     val owner = LocalLifecycleOwner.current
     // Only the draw phase observes this frame state. City rows and text remain on a 1Hz ticker.
     val frameTime = remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(owner, active) {
-        if (active) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    val visible = com.wakr.app.ui.theme.LocalClockActive.current
+    val motionMode = com.wakr.app.ui.theme.LocalWakrMotion.current
+    LaunchedEffect(owner, active, visible, motionMode) {
+        if (active && visible) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                if (ValueAnimator.areAnimatorsEnabled()) withFrameNanos { frameTime.longValue = System.currentTimeMillis() }
+                if (motionMode != com.wakr.app.data.WakrMotion.REDUCED && ValueAnimator.areAnimatorsEnabled()) withFrameNanos { frameTime.longValue = System.currentTimeMillis() }
                 else { frameTime.longValue = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
             }
         }

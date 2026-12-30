@@ -110,7 +110,7 @@ internal fun AlarmPreview(alarm: Alarm, onEnd: () -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (showMission && mission != null) {
                     val count = alarm.ringMissions.size
-                    MissionScreen(label, "Mission ${index + 1} of $count · ${mission.type.title}", index.toFloat() / count,
+                    MissionScreen(label, mission.type.title, step = index + 1, count = count,
                         onBack = { showMission = false },
                         actions = {
                             if (snooze != null) RingActionPill("Snooze · $snoozeMinutes min", Icons.Outlined.Snooze, onAction = snooze)
@@ -119,14 +119,15 @@ internal fun AlarmPreview(alarm: Alarm, onEnd: () -> Unit) {
                     ) {
                         key(index) {
                             MissionChallenge(mission, at xor mission.id, allowScannerFallback = true) {
-                                if (index + 1 == count) complete(RingConfirmation(null, Offset.Zero))
+                                if (index + 1 == count) complete(RingConfirmation(null, Offset.Zero, label = label, missions = count))
                                 else index++
                             }
                         }
                     }
                 } else {
                     AlarmRingingScreen(label, snoozeMinutes, snooze, mission != null, muteControl, onMute, emergency,
-                        previewTime = alarm.time) { origin ->
+                        previewTime = alarm.time, missionCount = alarm.ringMissions.size, completed = index,
+                        snoozesLeft = wake.maxSnoozes?.minus(alarm.snoozeCount)) { origin ->
                         if (mission != null) showMission = true else complete(RingConfirmation(null, origin))
                     }
                 }

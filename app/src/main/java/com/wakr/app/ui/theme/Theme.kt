@@ -43,8 +43,7 @@ import com.wakr.app.data.ThemeSettings
  *
  * ## Colour source
  *
- * Wallpaper colour is the default from API 31 up. Below that, or with it switched off, the app
- * falls back to one of the [Palette] entries.
+ * First Light is the initial scheme. Wallpaper and saved palettes remain selectable.
  */
 @Composable
 fun ClockTheme(
@@ -61,6 +60,7 @@ fun ClockTheme(
     val base = when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        settings.style != com.wakr.app.data.WakrStyle.PALETTE -> wakrScheme(settings.style, dark)
         dark -> settings.palette.dark
         else -> settings.palette.light
     }
@@ -110,6 +110,8 @@ fun ClockTheme(
         // quietly painting grey back over a pure-black AMOLED background, which is the one thing
         // the setting exists to prevent.
         LocalTonalElevationEnabled provides !amoled,
+        LocalWakrMotion provides if (android.animation.ValueAnimator.areAnimatorsEnabled()) settings.motion
+            else com.wakr.app.data.WakrMotion.REDUCED,
     ) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
@@ -137,6 +139,6 @@ fun ColorScheme.toAmoledBlack(): ColorScheme = copy(
     surfaceDim = Color.Black,
     surfaceContainerLowest = Color.Black,
     surfaceContainerLow = Color(0xFF0A0A0A),
-    surfaceContainer = Color(0xFF141018),
+    surfaceContainer = Color(0xFF161616),
     scrim = Color.Black,
 )

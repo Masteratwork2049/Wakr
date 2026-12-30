@@ -43,15 +43,7 @@ import java.time.ZonedDateTime
 
 @Composable
 internal fun HealthAction(open: () -> Unit) {
-    BoxWithConstraints {
-        if (maxWidth < 144.dp) IconButton(onClick = open) {
-            Icon(Icons.Outlined.HealthAndSafety, "Alarm health")
-        } else TextButton(onClick = open) {
-            Icon(Icons.Outlined.HealthAndSafety, null)
-            Spacer(Modifier.width(6.dp))
-            Text("Alarm health", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    IconButton(onClick = open) { Icon(Icons.Outlined.HealthAndSafety, "Alarm health") }
 }
 
 private data class Check(val label: String, val detail: String, val action: String? = null)

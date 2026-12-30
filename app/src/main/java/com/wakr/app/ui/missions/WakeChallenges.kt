@@ -27,21 +27,25 @@ import kotlin.random.Random
 internal fun ColourMatch(mission: AlarmMission, seed: Long, pass: () -> Unit, fallback: @Composable () -> Unit) {
     var maths by rememberSaveable { mutableStateOf(false) }
     if (maths) { fallback(); return }
-    val palette = listOf("Blue" to Color(0xFF65AAFF), "Pink" to Color(0xFFFF77AB),
-        "Green" to Color(0xFF6ADA9B), "Yellow" to Color(0xFFFFD35E))
+    val palette = remember { listOf("Blue" to Color(0xFF65AAFF), "Pink" to Color(0xFFFF77AB),
+        "Green" to Color(0xFF6ADA9B), "Yellow" to Color(0xFFFFD35E)) }
     var round by rememberSaveable { mutableIntStateOf(0) }
     var wrong by remember { mutableStateOf(false) }
     val total = 3 + mission.difficulty.ordinal
     val order = remember(seed, round) { palette.indices.shuffled(Random(seed + round)) }
     val target = remember(seed, round) { Random(seed xor (round + 97L)).nextInt(palette.size) }
     Text("Choose the ink colour, ignoring the word.", style = MaterialTheme.typography.bodyLarge)
-    Text(palette[(target + 1 + round % 3) % 4].first, color = palette[target].second,
-        style = MaterialTheme.typography.displaySmall)
+    Surface(Modifier.fillMaxWidth(), color = Color(0xFF202020), shape = MaterialTheme.shapes.extraLarge) {
+        Text(palette[(target + 1 + round % 3) % 4].first, color = palette[target].second,
+            style = MaterialTheme.typography.displayMedium, modifier = Modifier.padding(22.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
     Text(if (wrong) "Try another colour" else "Round ${round + 1} of $total")
     order.chunked(2).forEach { pair ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             pair.forEach { k ->
-                FilledTonalButton(modifier = Modifier.weight(1f), onClick = {
+                FilledTonalButton(modifier = Modifier.weight(1f).heightIn(min = 68.dp),
+                    shape = MaterialTheme.shapes.large, onClick = {
                     wrong = k != target
                     if (!wrong) { if (round + 1 >= total) pass() else round++ }
                 }) { Text(palette[k].first) }
@@ -109,8 +113,13 @@ internal fun SensorChallenge(mission: AlarmMission, pass: () -> Unit, fallback: 
     })
     if (!unavailable) {
         val p by animateFloatAsState((reading.toFloat() / goal).coerceIn(0f, 1f), label = "Wake progress")
-        LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
-        Text("$reading / $goal " + if (light) "lux" else "movements", style = MaterialTheme.typography.titleLarge)
+        Box(Modifier.fillMaxWidth().missionSpace(174.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            CircularProgressIndicator(progress = { p }, modifier = Modifier.size(170.dp), strokeWidth = 8.dp)
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                Text("$reading / $goal", style = MaterialTheme.typography.titleLarge)
+                Text(if (light) "lux" else "movements", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
     TextButton(onClick = { maths = true }) { Text("Use a math challenge instead") }
 }

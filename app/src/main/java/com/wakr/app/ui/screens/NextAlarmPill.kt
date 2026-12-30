@@ -26,12 +26,10 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NextAlarmPill(
-    alarms: List<Alarm>, edit: (Alarm) -> Unit, skip: (Long, Long) -> Unit,
+    due: ScheduledAlarm?, now: ZonedDateTime, edit: (Alarm) -> Unit, skip: (Long, Long) -> Unit,
     change: (Long, Long, LocalTime) -> Unit, add: (() -> Unit)?,
 ) {
-    val ms by rememberWallTicker(60_000L)
-    val now = remember(ms) { Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()) }
-    val due = remember(alarms, now) { nextOverview(alarms, now) }
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
     val use24 = LocalAlarmCards24Hour.current
@@ -48,29 +46,31 @@ internal fun NextAlarmPill(
     val instant = due?.at?.toInstant()?.toEpochMilli()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var confirm by remember(due?.alarm?.id, instant) { mutableStateOf("") }
-    val angle by animateFloatAsState(if (expanded) 180f else 0f, label = "Next alarm chevron")
-    Surface(shape = RoundedCornerShape(32.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    val angle by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = androidx.compose.animation.core.tween(motion.duration(190)), label = "Next alarm chevron")
+    Surface(shape = RoundedCornerShape(32.dp), color = colors.primaryContainer, modifier = Modifier.fillMaxWidth()) {
         Column {
             Surface(onClick = { if (due == null) add?.invoke() else expanded = !expanded },
-                color = colors.surfaceContainerHigh, shape = RoundedCornerShape(32.dp)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                color = colors.primaryContainer, shape = RoundedCornerShape(32.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(color = colors.primary, shape = androidx.compose.foundation.shape.CircleShape) {
-                        Icon(Icons.Outlined.Alarm, null, Modifier.padding(10.dp).size(24.dp))
-                    }
+                    Icon(Icons.Outlined.Alarm, null, Modifier.size(26.dp), tint = colors.primary)
                     Column(Modifier.weight(1f)) {
-                        Text(if (due != null) "Next alarm · $day" else "No upcoming alarms",
-                            style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                        Text(if (due == null) "Add alarm" else clock.format(due.at) + " · in " + humanUntil(now, due.at),
+                        Text(if (due != null) "Next · " + clock.format(due.at) else "No upcoming alarms",
                             style = MaterialTheme.typography.titleMedium)
+                        val info = if (due == null) "Add alarm" else listOfNotNull(
+                            "In " + humanUntil(now, due.at), day?.takeIf { it != "Today" },
+                            due.alarm.label.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ")
+                        Text(info, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
                     }
                     if (due != null) Icon(Icons.Outlined.KeyboardArrowDown, if (expanded) "Collapse" else "Show alarm actions",
                         Modifier.graphicsLayer { rotationZ = angle })
                 }
             }
             AnimatedVisibility(visible = expanded && due != null,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()) {
+                enter = expandVertically(androidx.compose.animation.core.tween(motion.duration(225)), expandFrom = Alignment.Top) + fadeIn(androidx.compose.animation.core.tween(motion.duration(180))),
+                exit = shrinkVertically(androidx.compose.animation.core.tween(motion.duration(190)), shrinkTowards = Alignment.Top) + fadeOut(androidx.compose.animation.core.tween(motion.duration(150)))) {
                 if (due != null && instant != null) {
                     val a = due.alarm
                     val local = due.at.withZoneSameInstant(a.scheduleZone(now.zone))

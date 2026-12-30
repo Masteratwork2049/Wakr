@@ -46,11 +46,11 @@ internal fun RingActionPill(
     val onClick = { onAction(center) }
     if (primary) Button(onClick = onClick, enabled = enabled, modifier = modifier) {
         RingPillLabel(icon, title, LocalContentColor.current)
-    } else OutlinedButton(
+    } else FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         RingPillLabel(icon, title, LocalContentColor.current)
     }
@@ -63,7 +63,7 @@ internal fun RingPillLabel(icon: ImageVector, title: String, color: Color, subti
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.align(Alignment.CenterStart).size(22.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.Center)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = color, textAlign = TextAlign.Center)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                 color = color, textAlign = TextAlign.Center)
         }
@@ -113,11 +113,16 @@ internal fun EmergencyStopButton(onStop: (Offset) -> Unit) {
                     }
                 })
             }
-            .heightIn(min = RingPillHeight)
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .heightIn(min = 54.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        RingPillLabel(Icons.Outlined.MedicalServices, "Emergency stop", colors.onErrorContainer, "Hold for 10 seconds")
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Emergency stop", style = MaterialTheme.typography.labelLarge, color = colors.onErrorContainer,
+                textAlign = TextAlign.Center)
+            Text("Hold for 10 seconds", style = MaterialTheme.typography.bodySmall, color = colors.onErrorContainer,
+                textAlign = TextAlign.Center)
+        }
     }
     if (showAccessibleConfirmation) {
         var progress by remember { mutableFloatStateOf(0f) }

@@ -48,6 +48,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.ViewList
+import com.wakr.app.ui.theme.LocalWakrMotion
+import com.wakr.app.data.WakrMotion
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Timer
@@ -143,8 +147,7 @@ enum class Tab(val label: String, val icon: ImageVector, val key: String) {
  */
 @Composable
 fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewModel = viewModel()) {
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val isSettingsLoaded by vm.isSettingsLoaded.collectAsStateWithLifecycle()
+    val settings = vm.settings.collectAsStateWithLifecycle().value ?: return
     val cities by vm.cities.collectAsStateWithLifecycle()
     val windowSizeInfo = rememberAppWindowSizeInfo()
 
@@ -155,6 +158,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         mutableStateOf(com.wakr.app.ui.screens.ClockHandMotion(java.time.ZoneId.systemDefault()))
     }
     ClockTheme(settings.theme) {
+        val motion = LocalWakrMotion.current
         CompositionLocalProvider(LocalAppWindowSizeInfo provides windowSizeInfo,
             com.wakr.app.ui.screens.LocalWorldClockPresentation provides worldPresentation,
             com.wakr.app.ui.screens.LocalClockHandMotion provides analogueMotion) {
@@ -170,9 +174,9 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         var handledStartRequest by rememberSaveable { mutableStateOf<Long?>(null) }
 
         // Hydrate startup tab once settings load from DataStore on cold start
-        LaunchedEffect(isSettingsLoaded, startTab, startRequestId) {
+        LaunchedEffect(startTab, startRequestId) {
             val navigation = resolveStartupNavigation(tab, startTab, startRequestId, handledStartRequest,
-                isSettingsLoaded, defaultTab)
+                true, defaultTab)
             tab = navigation.tab
             handledStartRequest = navigation.handledRequestId
         }
@@ -212,8 +216,8 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
             AlarmFullscreenDialog(onClose = close) {
                 MissionScreen(
                     "Alarm protection",
-                    "${alarm.label.ifBlank { "Alarm" }} · ${mission.type.title} · ${step + 1} of ${challenges.size}",
-                    progress = step.toFloat() / challenges.size,
+                    "${alarm.label.ifBlank { "Alarm" }} · ${mission.type.title}",
+                    step = step + 1, count = challenges.size,
                     onBack = close,
                     actions = { androidx.compose.material3.TextButton(onClick = close) { Text("Cancel") } },
                 ) {
@@ -259,7 +263,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 settingsProgress.snapTo(0f)
                 settingsProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = motion.duration(280), easing = FastOutSlowInEasing),
                 )
             }
         }
@@ -268,7 +272,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
             scope.launch {
                 settingsProgress.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = motion.duration(230), easing = FastOutSlowInEasing),
                 )
                 showSettings = false
             }
@@ -399,10 +403,10 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                     TopAppBar(
                         title = {
                             if (activeTab == Tab.ALARMS) {
-                                com.wakr.app.ui.screens.HealthAction { healthOpen = true }
+                                Text("Alarms", style = MaterialTheme.typography.headlineMedium, maxLines = 1)
                             }
                         },
-                        expandedHeight = 80.dp,
+                        expandedHeight = 68.dp,
                         actions = {
                             AlarmLayoutPill(
                                 visible = activeTab == Tab.ALARMS,
@@ -411,6 +415,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                     vm.updateSettings { it.copy(alarms = it.alarms.copy(listLayout = !it.alarms.listLayout)) }
                                 },
                             )
+                            if (activeTab == Tab.ALARMS) com.wakr.app.ui.screens.HealthAction { healthOpen = true }
                             IconButton(onClick = ::openSettings) {
                                 Icon(
                                     Icons.Outlined.Settings,
@@ -456,8 +461,9 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 val request = pagerNavigationRequest
                 try {
                     if (pagerState.currentPage != destination || pagerState.currentPageOffsetFraction != 0f) {
-                        pagerState.animateScrollToPage(destination,
-                            animationSpec = spring(stiffness = 380f, dampingRatio = .86f))
+                        if (motion == WakrMotion.REDUCED) pagerState.scrollToPage(destination)
+                        else pagerState.animateScrollToPage(destination,
+                            animationSpec = tween(motion.duration(270), easing = FastOutSlowInEasing))
                     }
                 } finally {
                     // A user drag can cancel the animation. Release that request,
@@ -476,6 +482,8 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
             // The same retained pager serves compact and wide layouts. Each wide clock
             // destination keeps its two-pane composition instead of showing the phone screen.
             val pageContent: @Composable (Tab) -> Unit = { current ->
+                CompositionLocalProvider(com.wakr.app.ui.theme.LocalClockActive provides
+                    (current != Tab.WORLD && !wideClockPages || (pagerState.settledPage == current.ordinal && !pagerState.isScrollInProgress && !showSettings))) {
                 when (if (current == Tab.WORLD) Tab.ALARMS else current) {
                     Tab.ALARMS -> {
                         val alarms by vm.alarms.collectAsStateWithLifecycle()
@@ -594,6 +602,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         )
                     }
                 }
+                }
             }
 
             HorizontalPager(
@@ -696,27 +705,10 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
 }
 
 
-/** The pill has its own transition so the settings action remains anchored. */
 @Composable
 internal fun AlarmLayoutPill(visible: Boolean, listLayout: Boolean, onToggle: () -> Unit) {
-    val motion = android.animation.ValueAnimator.areAnimatorsEnabled()
-    // Keep the action slot measured while the pill moves so the app bar never reflows.
-    val slotWidth = 112.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    Box(Modifier.widthIn(min = slotWidth).clipToBounds()) {
-        AnimatedVisibility(
-            visible = visible,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            enter = if (motion) slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it }
-            else androidx.compose.animation.EnterTransition.None,
-            exit = if (motion) slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { it }
-            else androidx.compose.animation.ExitTransition.None,
-        ) {
-            Box(if (visible) Modifier else Modifier.clearAndSetSemantics {}) {
-                com.wakr.app.ui.sheets.SheetHeaderButton(
-                    text = if (listLayout) "Grid view" else "List view", primary = false, opaque = true,
-                    onClick = { if (visible) onToggle() },
-                )
-            }
-        }
+    if (visible) IconButton(onClick = onToggle) {
+        Icon(if (listLayout) Icons.Outlined.GridView else Icons.Outlined.ViewList,
+            contentDescription = if (listLayout) "Grid view" else "List view")
     }
 }

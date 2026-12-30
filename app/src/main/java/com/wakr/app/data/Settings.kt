@@ -59,16 +59,26 @@ fun formatPresetLabel(seconds: Int): String = when {
 }
 
 
+enum class WakrStyle(val label: String) {
+    FIRST_LIGHT("First Light"), MONOCHROME("Monochrome"), PALETTE("Palette")
+}
+
+enum class WakrMotion(val label: String) {
+    EXPRESSIVE("Expressive"), BALANCED("Balanced"), REDUCED("Reduced motion");
+    fun duration(ms: Int): Int = when (this) {
+        EXPRESSIVE -> ms
+        BALANCED -> ms * 3 / 4
+        REDUCED -> 0
+    }
+}
+
 data class ThemeSettings(
-    /**
-     * Wallpaper colour is the default, per the platform's own guidance: a clock is a background
-     * app and should look like it belongs to the phone rather than to itself. [palette] is what it
-     * falls back to when dynamic colour is off, or unavailable below API 31.
-     */
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val palette: Palette = Palette.CONCEPT,
-    val darkMode: DarkMode = DarkMode.SYSTEM,
-    val amoledBlack: Boolean = false,
+    val darkMode: DarkMode = DarkMode.DARK,
+    val amoledBlack: Boolean = true,
+    val style: WakrStyle = WakrStyle.FIRST_LIGHT,
+    val motion: WakrMotion = WakrMotion.EXPRESSIVE,
 )
 
 enum class DarkMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }

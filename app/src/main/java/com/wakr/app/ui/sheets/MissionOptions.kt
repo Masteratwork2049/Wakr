@@ -174,10 +174,11 @@ private fun MissionListSection(
         val seed = remember(mission.id) { System.nanoTime() }
         var passed by remember(mission.id) { mutableStateOf(false) }
         AlarmFullscreenDialog(onClose = { preview = null }) {
-            MissionScreen("Practice", mission.type.title, progress = null, onBack = { preview = null }) {
+            MissionScreen("Practice", if (passed) "Mission complete" else mission.type.title, onBack = { preview = null }) {
                 if (passed) {
-                    Text("Mission complete", style = MaterialTheme.typography.titleLarge)
-                    FilledTonalButton(onClick = { preview = null }) { Text("Done") }
+                    com.wakr.app.ui.Horizon(Modifier.size(154.dp, 94.dp), complete = true)
+                    Button(onClick = { preview = null }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                    FilledTonalButton(onClick = { passed = false }, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
                 } else MissionChallenge(mission, seed) { passed = true }
             }
         }
