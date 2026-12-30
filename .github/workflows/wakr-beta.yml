@@ -1,0 +1,52 @@
+name: Wakr Beta APK
+
+on:
+  push:
+    branches: [wakr-2.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wakr-beta-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  beta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK 37
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Run unit tests and build the debug APK
+        run: ./gradlew --no-daemon --max-workers=3 :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Verify beta identity and signature
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          cp app/build/outputs/apk/debug/app-debug.apk Wakr-Beta.apk
+          "$tools/apksigner" verify --verbose --print-certs Wakr-Beta.apk
+          "$tools/aapt" dump badging Wakr-Beta.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.wakr.app.beta'" "$RUNNER_TEMP/badging.txt"
+          grep -Fx "application-label:'Wakr Beta'" "$RUNNER_TEMP/badging.txt"
+          sha256sum Wakr-Beta.apk | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save installable APK for testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Wakr-Beta.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
