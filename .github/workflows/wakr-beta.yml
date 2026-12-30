@@ -27,7 +27,12 @@ jobs:
 
       - name: Prepare Android SDK 37
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;36.0.0"
+          # AGP resolves the platform revision from the project's compileSdk.
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --list | grep -E 'platforms;android-37|build-tools;36.0.0' || true
+          if [ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]; then
+            "$sdkmanager" "build-tools;36.0.0"
+          fi
 
       - name: Run unit tests and build the debug APK
         run: ./gradlew --no-daemon --max-workers=3 :app:testDebugUnitTest :app:assembleDebug
