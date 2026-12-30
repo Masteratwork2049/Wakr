@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="330"
+            android:viewportHeight="330">
+            <group android:translateX="165" android:translateY="172">
+                <group android:name="sun" android:translateY="77">
+                    <path
+                        android:fillColor="@color/wakr_sun"
+                        android:pathData="M-36,-29 A36,36 0,1 1,36 -29 A36,36 0,1 1,-36 -29 Z" />
+                </group>
+                <!-- The ground hides the lower part of the rising sun. Its upper edge
+                     and the cream stroke share the same curve throughout the motion. -->
+                <path
+                    android:name="ground"
+                    android:fillColor="@color/wakr_splash_background"
+                    android:pathData="M-75,19 C-61,19 -56,19 -39,19 C-22,19 -18,19 0,19 C18,19 22,19 39,19 C56,19 61,19 75,19 L75,96 L-75,96 Z" />
+                <path
+                    android:name="horizon"
+                    android:pathData="M-75,19 C-61,19 -56,19 -39,19 C-22,19 -18,19 0,19 C18,19 22,19 39,19 C56,19 61,19 75,19"
+                    android:strokeColor="@color/wakr_horizon"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="17" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="sun">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="462"
+                android:interpolator="@android:interpolator/accelerate_decelerate"
+                android:propertyName="translateY"
+                android:valueFrom="77"
+                android:valueTo="0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="ground">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="486"
+                android:interpolator="@android:interpolator/accelerate_decelerate"
+                android:propertyName="pathData"
+                android:startOffset="114"
+                android:valueFrom="M-75,19 C-61,19 -56,19 -39,19 C-22,19 -18,19 0,19 C18,19 22,19 39,19 C56,19 61,19 75,19 L75,96 L-75,96 Z"
+                android:valueTo="M-75,13 C-61,13 -56,37 -39,37 C-22,37 -18,-1 0,-1 C18,-1 22,37 39,37 C56,37 61,13 75,13 L75,96 L-75,96 Z"
+                android:valueType="pathType" />
+        </aapt:attr>
+    </target>
+    <target android:name="horizon">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="486"
+                android:interpolator="@android:interpolator/accelerate_decelerate"
+                android:propertyName="pathData"
+                android:startOffset="114"
+                android:valueFrom="M-75,19 C-61,19 -56,19 -39,19 C-22,19 -18,19 0,19 C18,19 22,19 39,19 C56,19 61,19 75,19"
+                android:valueTo="M-75,13 C-61,13 -56,37 -39,37 C-22,37 -18,-1 0,-1 C18,-1 22,37 39,37 C56,37 61,13 75,13"
+                android:valueType="pathType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

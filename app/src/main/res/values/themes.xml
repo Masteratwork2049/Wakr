@@ -6,8 +6,9 @@
       Edge-to-edge is enabled in code via enableEdgeToEdge().
     -->
     <style name="Theme.MaterialClock" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/expressive_clock_splash_animated</item>
-        <item name="windowSplashScreenAnimationDuration">1000</item>
+        <item name="windowSplashScreenBackground">@color/wakr_splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/wakr_splash</item>
+        <item name="windowSplashScreenAnimationDuration">600</item>
         <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
         <item name="postSplashScreenTheme">@style/Theme.MaterialClock.App</item>
     </style>

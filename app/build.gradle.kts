@@ -63,6 +63,8 @@ android {
         // Sign optimized previews with the debug key for local testing.
         create("preview") {
             initWith(getByName("release"))
+            // Test side by side with production and debug, even when CI signs with a fresh key.
+            applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview.2"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")

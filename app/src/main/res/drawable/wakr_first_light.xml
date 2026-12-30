@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="330"
+    android:viewportHeight="330">
+    <group android:translateX="165" android:translateY="172">
+        <path
+            android:fillColor="@color/wakr_sun"
+            android:pathData="M-36,-29 A36,36 0,1 1,36 -29 A36,36 0,1 1,-36 -29 Z" />
+        <path
+            android:pathData="M-75,13 C-61,13 -56,37 -39,37 C-22,37 -18,-1 0,-1 C18,-1 22,37 39,37 C56,37 61,13 75,13"
+            android:strokeColor="@color/wakr_horizon"
+            android:strokeLineCap="round"
+            android:strokeWidth="17" />
+    </group>
+</vector>

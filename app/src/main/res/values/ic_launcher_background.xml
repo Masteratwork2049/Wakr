@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#F7F7FF</color>
+    <color name="ic_launcher_background">#080709</color>
+    <color name="wakr_splash_background">#151317</color>
+    <color name="wakr_sun">#FF8427</color>
+    <color name="wakr_horizon">#FFF2DE</color>
 </resources>
