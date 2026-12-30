@@ -1,4 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <instrumentation android:name="com.wakr.app.AlarmProbe" android:targetPackage="com.wakr.app" android:label="ADB alarm regression probe" />
-    <instrumentation android:name="com.wakr.app.LayoutProbe" android:targetPackage="com.wakr.app" android:label="Opt-in ADB layout fixture" />
+    <instrumentation android:name="com.wakr.app.AlarmProbe" android:targetPackage="${applicationId}" android:label="ADB alarm regression probe" />
+    <instrumentation android:name="com.wakr.app.LayoutProbe" android:targetPackage="${applicationId}" android:label="Opt-in ADB layout fixture" />
 </manifest>

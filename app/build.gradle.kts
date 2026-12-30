@@ -68,6 +68,8 @@ android {
             matchingFallbacks += listOf("release")
         }
         debug {
+            // Keep test alarms, widgets and settings isolated from the installed release.
+            applicationIdSuffix = ".beta"
             versionNameSuffix = "-debug"
         }
     }

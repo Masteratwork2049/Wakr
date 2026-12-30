@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wakr Beta</string>
+    <string name="analog_widget_label">Wakr Beta · Analog Clock</string>
+    <string name="digital_widget_label">Wakr Beta · Digital Clock</string>
+</resources>
