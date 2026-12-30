@@ -44,6 +44,9 @@ internal val MissionType.title: String
         MissionType.PUZZLE -> "Puzzle"
         MissionType.TYPING -> "Typing"
         MissionType.MATH -> "Math"
+        MissionType.COLOUR -> "Colour match"
+        MissionType.LIGHT -> "Find light"
+        MissionType.WALK -> "Walking motion"
     }
 
 internal val AlarmMission.puzzleMode: String
@@ -84,6 +87,12 @@ internal fun MissionChallenge(mission: AlarmMission, seed: Long, allowScannerFal
                 MissionType.FOCUS_TAP -> FocusChallenge(mission.focusBoardSize, seed, ::pass)
                 MissionType.PUZZLE -> PuzzleChallenge(mission, seed, ::pass)
                 MissionType.TYPING -> TypingChallenge(mission.difficulty, seed, ::pass)
+                MissionType.COLOUR -> ColourMatch(mission, seed, ::pass) {
+                    MathChallenge(mission.copy(type = MissionType.MATH), seed, ::pass)
+                }
+                MissionType.LIGHT, MissionType.WALK -> SensorChallenge(mission, ::pass) {
+                    MathChallenge(mission.copy(type = MissionType.MATH), seed, ::pass)
+                }
                 MissionType.QR -> {
                     val target = mission.target
                     var fallback by rememberSaveable { mutableStateOf(false) }

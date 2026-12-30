@@ -37,26 +37,36 @@ jobs:
       - name: Run unit tests and build the optimized preview APK
         run: ./gradlew --no-daemon --max-workers=3 :app:testDebugUnitTest :app:assemblePreview
 
+      - name: Report unit test totals
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          suites = [ET.parse(path).getroot() for path in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
+          for name in ["tests", "failures", "errors", "skipped"]:
+              print(name, sum(int(s.attrib.get(name, 0)) for s in suites))
+          PY
+
       - name: Verify preview identity, optimization and signature
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/preview/app-preview.apk Wakr-First-Light.apk
-          "$tools/apksigner" verify --verbose --print-certs Wakr-First-Light.apk
-          "$tools/aapt" dump badging Wakr-First-Light.apk > "$RUNNER_TEMP/badging.txt"
-          grep -F "package: name='com.wakr.app.preview'" "$RUNNER_TEMP/badging.txt"
+          cp app/build/outputs/apk/preview/app-preview.apk Wakr-Routines.apk
+          "$tools/apksigner" verify --verbose --print-certs Wakr-Routines.apk
+          "$tools/aapt" dump badging Wakr-Routines.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.wakr.app.routines'" "$RUNNER_TEMP/badging.txt"
           grep -Fx "application-label:'Wakr'" "$RUNNER_TEMP/badging.txt"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"; then
             echo 'The preview must not be debuggable.' >&2
             exit 1
           fi
           test -s app/build/outputs/mapping/preview/mapping.txt
-          sha256sum Wakr-First-Light.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum Wakr-Routines.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save installable APK for testing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Wakr-First-Light.apk
+          path: Wakr-Routines.apk
           archive: false
           if-no-files-found: error
           retention-days: 14

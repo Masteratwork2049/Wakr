@@ -258,6 +258,8 @@ fun AlarmsScreen(
     modifier: Modifier = Modifier,
     widePane: Boolean = false,
     watchAlarmVolume: Boolean = true,
+    onSkipOnce: (Long, Long) -> Unit = { _, _ -> },
+    onChangeOnce: (Long, Long, LocalTime) -> Unit = { _, _, _ -> },
 ) {
     val volumeWarning = rememberAlarmVolumeWarning(watchAlarmVolume)
     // Track how many cards are revealed during first-launch post-onboarding stagger
@@ -480,6 +482,13 @@ fun AlarmsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
+                                    item(key = "next-alarm", span = {
+                                        androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan)
+                                    }) {
+                                        if (!inSelectionMode) {
+                                            NextAlarmPill(alarms, onEdit, onSkipOnce, onChangeOnce, onAddAlarm)
+                                        }
+                                    }
                                     itemsIndexed(displayedAlarms, key = { _, alarm -> alarm.id }) { index, alarm ->
                                         val isCardVisible = alarm.id !in exitingAlarmIds && (index < visibleCardsCount)
                                         androidx.compose.animation.AnimatedVisibility(
@@ -759,7 +768,7 @@ private class AlarmLayoutScroll {
         val visible = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == grid.firstVisibleItemIndex }
         val position = alarms.indexOfFirst { it.id == visible?.key }
         return Anchor(
-            position.takeIf { it >= 0 } ?: grid.firstVisibleItemIndex.coerceIn(0, alarms.lastIndex.coerceAtLeast(0)),
+            if (position >= 0) position + 1 else grid.firstVisibleItemIndex.coerceIn(0, alarms.size),
             grid.firstVisibleItemScrollOffset.coerceIn(0, maxOffset),
         )
     }

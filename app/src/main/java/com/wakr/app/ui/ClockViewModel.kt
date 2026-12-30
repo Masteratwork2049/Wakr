@@ -17,6 +17,8 @@ import com.wakr.app.alarm.AlarmScheduler
 import com.wakr.app.alarm.Notifications
 import com.wakr.app.alarm.TimerRuntime
 import com.wakr.app.core.Alarm
+import com.wakr.app.core.changeOnce
+import com.wakr.app.core.RoutineProfile
 import com.wakr.app.core.ClockTimer
 import com.wakr.app.core.Lap
 import com.wakr.app.core.Stopwatch
@@ -100,6 +102,10 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, initialSettings)
     val alarms: StateFlow<List<Alarm>> =
         store.alarms.map { list -> list.filterNot { it.isWakeCheckRetry } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    internal val routines = store.routines
+    internal fun storeRoutine(name: String, profile: RoutineProfile?) = viewModelScope.launch {
+        store.storeRoutine(name, profile)
+    }
     val wakeHistory = store.wakeHistory
     val cities: StateFlow<List<WorldCity>> =
         store.cities.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -183,11 +189,27 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         AlarmScheduler.scheduleAll(ctx, updated)
     }
 
-    fun skipNext(id: Long) = viewModelScope.launch {
+    internal fun changeNext(id: Long, expected: Long, wall: java.time.LocalTime, onResult: (Boolean) -> Unit) =
+        viewModelScope.launch {
+            var revised: Alarm? = null
+            store.updateAlarms { list ->
+                list.map { a ->
+                    if (a.id != id || !canChange(a)) a else {
+                        revised = a.changeOnce(expected, wall, java.time.ZonedDateTime.now())
+                        revised ?: a
+                    }
+                }
+            }
+            revised?.let { AlarmScheduler.schedule(ctx, it) }
+            onResult(revised != null)
+        }
+
+    fun skipNext(id: Long, expected: Long? = null) = viewModelScope.launch {
         val now = java.time.ZonedDateTime.now()
         val updated = store.updateAlarms { alarms -> alarms.map { alarm ->
             val next = if (alarm.id == id && canChange(alarm)) alarm.nextFire(now) else null
-            if (next == null) alarm else alarm.copy(enabled = !alarm.isOneShot, snoozedUntilMillis = null,
+            if (next == null || (expected != null && next.toInstant().toEpochMilli() != expected)) alarm
+            else alarm.copy(enabled = !alarm.isOneShot, snoozedUntilMillis = null,
                 skippedOccurrenceMillis = next.toInstant().toEpochMilli(),
                 skippedOccurrenceDate = next.withZoneSameInstant(alarm.scheduleZone(now.zone)).toLocalDate())
         } }
@@ -196,7 +218,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleAlarm(id: Long) = viewModelScope.launch {
         val next = store.updateAlarms { list -> list.map {
-            if (it.id == id && canChange(it)) it.copy(ringingAt = null, missedRetries = 0, pausedByGroup = false, enabled = !it.enabled, snoozedUntilMillis = null, skippedOccurrenceMillis = null, skippedOccurrenceDate = null) else it
+            if (it.id == id && canChange(it)) it.copy(ringingAt = null, missedRetries = 0, pausedByGroup = false, enabled = !it.enabled, onceDay = null, onceMinute = null, snoozedUntilMillis = null, skippedOccurrenceMillis = null, skippedOccurrenceDate = null) else it
         } }
         next.firstOrNull { it.id == id }?.let { a ->
             if (a.enabled) AlarmScheduler.schedule(ctx, a) else AlarmScheduler.cancel(ctx, id)

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.wakr.app.core.Alarm
 import com.wakr.app.core.AlarmMission
+import com.wakr.app.core.RoutineProfile
 import com.wakr.app.core.ScanTarget
 import com.wakr.app.core.WakeOptions
 import com.wakr.app.core.WakeUpLog
@@ -57,6 +58,27 @@ private const val TIMER_PRESET_SCHEMA_VERSION = 3
  */
 class ClockStore internal constructor(private val prefs: DataStore<Preferences>) {
     constructor(context: Context) : this(context.applicationContext.prefs)
+
+    private val routineKey = stringPreferencesKey("wake_routines_v1")
+    private fun decodeRoutines(raw: String?): List<RoutineProfile> = runCatching {
+        JSONArray(raw ?: "[]").records { item ->
+            RoutineProfile(item.getString("name"), item.getJSONObject("wake").toWakeOptions(),
+                item.getJSONArray("tasks").records(JSONObject::toMission))
+        }
+    }.getOrDefault(emptyList())
+
+    internal val routines = prefs.data.map { it[routineKey] }.distinctUntilChanged()
+        .map { decodeRoutines(it) }.flowOn(Dispatchers.Default)
+
+    internal suspend fun storeRoutine(name: String, profile: RoutineProfile?) {
+        prefs.edit { values ->
+            val entries = decodeRoutines(values[routineKey]).filterNot { it.name.equals(name, ignoreCase = true) }
+            values[routineKey] = jsonArray(entries + listOfNotNull(profile)) { p ->
+                JSONObject().put("name", p.name).put("wake", p.applyTo(WakeOptions()).toJson())
+                    .put("tasks", jsonArray(p.missions, AlarmMission::toJson))
+            }.toString()
+        }
+    }
 
     val settings: Flow<ClockSettings> = prefs.data.map { it.toSettings() }
     val alarms: Flow<List<Alarm>> = prefs.data.map { it[KEY_ALARMS] }
@@ -335,6 +357,9 @@ internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
                 .put("groupPaused", a.pausedByGroup).put("ringingAt", a.ringingAt).put("missedRetries", a.missedRetries)
                 .put("snoozeCount", a.snoozeCount)
                 .put("missionIndex", a.missionIndex)
+                .put("occurrenceCount", a.occurrenceCount)
+                .put("onceDay", a.onceDay)
+                .put("onceMinute", a.onceMinute)
                 .put("rebootCount", a.rebootCount)
                 .put("firstRingAt", a.firstRingAt)
                 .put("missionMuteCount", a.missionMuteCount).put("ringSoundUri", a.ringSoundUri)
@@ -363,6 +388,9 @@ internal fun parseAlarms(s: String): List<Alarm> = runCatching {
             missions = o.optJSONArray("missions")?.records(JSONObject::toMission).orEmpty(),
             createdAt = o.longOrNull("createdAt"),
             pausedByGroup = o.optBoolean("groupPaused"), ringingAt = o.longOrNull("ringingAt"),
+            occurrenceCount = o.optLong("occurrenceCount", 0L).coerceAtLeast(0L),
+            onceDay = o.longOrNull("onceDay"),
+            onceMinute = o.optInt("onceMinute", -1).takeIf { it in 0..1439 },
             missedRetries = o.optInt("missedRetries"),
             snoozeCount = o.optInt("snoozeCount"), missionIndex = o.optInt("missionIndex"),
             rebootCount = o.optInt("rebootCount"), firstRingAt = o.longOrNull("firstRingAt"),

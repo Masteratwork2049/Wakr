@@ -45,9 +45,29 @@ internal fun MissionOptions(
     soundRows: (@Composable () -> Unit)? = null,
     scheduleRows: (@Composable () -> Unit)? = null,
 ) {
+    WakeRoutineSection(wake, missions, onWake, onMissions)
+    Spacer(Modifier.height(12.dp))
     DifficultyOptions(wake, onWake)
     Spacer(Modifier.height(12.dp))
     MissionListSection("Wake-up missions", missions, onMissions)
+    if (missions.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        AlarmEditorSection("Mission order", wake.missionMode.label(), Icons.Outlined.Shuffle) {
+            ChoiceRow("Play", wake.missionMode, MissionMode.entries, { it.label() }) {
+                onWake(wake.copy(missionMode = it))
+            }
+            Text(when (wake.missionMode) {
+                MissionMode.CHAIN -> "Complete each selected mission in order."
+                MissionMode.ROTATION -> "Use the next mission each time this alarm rings. Snoozing keeps the same task."
+                MissionMode.RANDOM -> "Choose one task per alarm and keep it through snoozes."
+            }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            AlarmOptionSwitchRow("Harder after snoozing", Icons.Outlined.TrendingUp, wake.harderAfterSnooze) {
+                onWake(wake.copy(harderAfterSnooze = it))
+            }
+            if (wake.harderAfterSnooze) Text("Raises difficulty on supported missions, up to Hard.",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+        }
+    }
     Spacer(Modifier.height(12.dp))
     WakeBehaviorOptions(wake, onWake, soundRows, scheduleRows)
 }
@@ -172,6 +192,17 @@ private fun MissionEditor(initial: AlarmMission, onClose: () -> Unit, save: (Ala
     val usesScanner = initial.type == MissionType.QR
     AlertDialog(onDismissRequest = onClose, title = { Text(initial.type.title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (initial.type in setOf(MissionType.LIGHT, MissionType.WALK, MissionType.COLOUR)) {
+                ChoiceRow("Challenge difficulty", mission.difficulty, MissionDifficulty.entries,
+                    { it.name.lowercase().replaceFirstChar(Char::uppercase) }) { mission = mission.copy(difficulty = it) }
+                val level = mission.difficulty.ordinal
+                Text(when (initial.type) {
+                    MissionType.LIGHT -> "Reach ${100 + 50 * level} lux using your phone’s light sensor."
+                    MissionType.WALK -> "Walk safely with your phone. The accelerometer detects ${12 + level * 4} movements and does not count exact steps."
+                    else -> "Match the ink colour for ${3 + level} rounds. Ignore the word."
+                })
+                Text("A math challenge is always available as an alternative.", style = MaterialTheme.typography.bodySmall)
+            }
             if (initial.type == MissionType.MATH || initial.type == MissionType.MEMORY) {
                 ChoiceRow("Challenge difficulty", mission.difficulty, MissionDifficulty.entries,
                     { it.name.lowercase().replaceFirstChar(Char::uppercase) }) { mission = mission.copy(difficulty = it) }

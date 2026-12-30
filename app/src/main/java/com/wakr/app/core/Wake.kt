@@ -2,7 +2,8 @@ package com.wakr.app.core
 
 enum class AlarmSoundMode { ONE, SURPRISE, LOCAL_MUSIC }
 enum class VibrationPattern { DEFAULT, SOS, PULSE, HEARTBEAT }
-enum class MissionType { QR, FOCUS_TAP, MEMORY, PUZZLE, TYPING, MATH }
+enum class MissionType { QR, FOCUS_TAP, MEMORY, PUZZLE, TYPING, MATH, COLOUR, LIGHT, WALK }
+enum class MissionMode { CHAIN, ROTATION, RANDOM }
 enum class MissionDifficulty { EASY, MEDIUM, HARD }
 enum class ScanKind { BARCODE }
 
@@ -49,6 +50,8 @@ data class WakeOptions(
     val maxMutes: Int? = 1,
     val muteGapSeconds: Int = 30,
     val unlockMissions: List<AlarmMission> = emptyList(),
+    val missionMode: MissionMode = MissionMode.CHAIN,
+    val harderAfterSnooze: Boolean = false,
 
 )
 

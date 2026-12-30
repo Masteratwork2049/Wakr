@@ -3,7 +3,22 @@ package com.wakr.app.core
 import java.time.ZonedDateTime
 import kotlin.random.Random
 
-internal val Alarm.ringMissions: List<AlarmMission> get() = missions
+/** Selection is a pure function of persisted occurrence state, never of composition or wall time. */
+internal val Alarm.ringMissions: List<AlarmMission>
+    get() {
+        if (missions.isEmpty()) return emptyList()
+        val turn = if (firstRingAt == null) occurrenceCount else (occurrenceCount - 1).coerceAtLeast(0)
+        val selected = when (wake.missionMode) {
+            MissionMode.CHAIN -> missions
+            MissionMode.ROTATION -> listOf(missions[(turn % missions.size).toInt()])
+            MissionMode.RANDOM -> listOf(missions[Random(id * 31L + turn).nextInt(missions.size)])
+        }
+        if (!wake.harderAfterSnooze || snoozeCount <= 0) return selected
+        return selected.map {
+            val levels = MissionDifficulty.entries
+            it.copy(difficulty = levels[(it.difficulty.ordinal + snoozeCount.coerceAtMost(2)).coerceAtMost(levels.lastIndex)])
+        }
+    }
 
 internal val Alarm.missionsRemaining: Boolean
     get() = missionIndex < maxOf(ringMissions.size, privateMissionCount)

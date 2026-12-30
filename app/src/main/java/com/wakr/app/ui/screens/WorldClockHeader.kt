@@ -168,47 +168,58 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
     val numeralStyle = MaterialTheme.typography.titleMedium.copy(color = ink, fontWeight = FontWeight.Medium)
     val labels = remember(measurer, numeralStyle) { (1..12).map { measurer.measure(it.toString(), numeralStyle) } }
     val semanticTime = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("h:mm:ss a"))
-    Canvas(modifier.clockLighting(accent, dark).semantics { contentDescription = "Analogue clock, $semanticTime" }) {
-        val r = size.minDimension / 2f - 4.dp.toPx()
-        if (r <= 0f) return@Canvas
-        fun point(degrees: Float, radius: Float): Offset {
-            val a = (degrees - 90f) * PI.toFloat() / 180f
-            return center + Offset(cos(a), sin(a)) * radius
-        }
-        drawCircle(face, r)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) .015f else .22f), Color.Transparent),
-            center - Offset(r * .30f, r * .45f), r * 1.5f), r)
-        drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .12f else .95f),
-            accent.copy(alpha = if (dark) .08f else .09f), Color.White.copy(alpha = if (dark) .04f else .65f))),
-            r, style = Stroke(1.dp.toPx()))
-        repeat(60) { i ->
-            drawLine(if (i % 5 == 0) ink else muted.copy(alpha = .3f),
-                point(i * 6f, r * .94f), point(i * 6f, r * if (i % 5 == 0) .88f else .91f),
-                strokeWidth = (if (i % 5 == 0) 2f else 1f).dp.toPx(), cap = StrokeCap.Round)
-        }
-        labels.forEachIndexed { i, label ->
-            val p = point((i + 1) * 30f, r * .76f)
-            // Dial numerals are part of the face artwork: constrain their ink to the
-            // dial radius when display/font enlargement leaves a smaller clock.
-            val labelScale = minOf(1f, r * .18f / label.size.height.coerceAtLeast(1))
-            scale(labelScale, pivot = p) {
-                drawText(label, topLeft = p - Offset(label.size.width / 2f, label.size.height / 2f))
+    Box(modifier.clockLighting(accent, dark).semantics { contentDescription = "Analogue clock, $semanticTime" }) {
+        // Keep the dial in its own display list. Only the hands observe the frame clock.
+        Canvas(Modifier.matchParentSize().graphicsLayer {}) {
+            val r = size.minDimension / 2f - 4.dp.toPx()
+            if (r <= 0f) return@Canvas
+            fun point(degrees: Float, radius: Float): Offset {
+                val a = (degrees - 90f) * PI.toFloat() / 180f
+                return center + Offset(cos(a), sin(a)) * radius
+            }
+            drawCircle(face, r)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) .015f else .22f), Color.Transparent),
+                center - Offset(r * .30f, r * .45f), r * 1.5f), r)
+            drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .12f else .95f),
+                accent.copy(alpha = if (dark) .08f else .09f), Color.White.copy(alpha = if (dark) .04f else .65f))),
+                r, style = Stroke(1.dp.toPx()))
+            repeat(60) { i ->
+                drawLine(if (i % 5 == 0) ink else muted.copy(alpha = .3f),
+                    point(i * 6f, r * .94f), point(i * 6f, r * if (i % 5 == 0) .88f else .91f),
+                    strokeWidth = (if (i % 5 == 0) 2f else 1f).dp.toPx(), cap = StrokeCap.Round)
+            }
+            labels.forEachIndexed { i, label ->
+                val p = point((i + 1) * 30f, r * .76f)
+                // Dial numerals are part of the face artwork: constrain their ink to the
+                // dial radius when display/font enlargement leaves a smaller clock.
+                val labelScale = minOf(1f, r * .18f / label.size.height.coerceAtLeast(1))
+                scale(labelScale, pivot = p) {
+                    drawText(label, topLeft = p - Offset(label.size.width / 2f, label.size.height / 2f))
+                }
             }
         }
-        val instant = frameTime.longValue
-        val angles = motion.anglesAt(instant)
-        drawLine(ink, point(angles.first + 180f, r * .08f),
-            point(angles.first, r * .47f), 6.dp.toPx(), StrokeCap.Round)
-        drawLine(ink, point(angles.second + 180f, r * .09f),
-            point(angles.second, r * .68f), 4.dp.toPx(), StrokeCap.Round)
-        val t = Instant.ofEpochMilli(instant).atZone(zone)
-        val secondAngle = (t.second + t.nano / 1_000_000_000f) * 6f
-        val end = point(secondAngle, r * .84f)
-        val start = point(secondAngle + 180f, r * .14f)
-        for (width in listOf(9f, 5f)) drawLine(accent.copy(alpha = .045f), start, end, width.dp.toPx(), StrokeCap.Round)
-        drawLine(accent, start, end, 1.5.dp.toPx(), StrokeCap.Round)
-        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .35f), Color.Transparent), center, 15.dp.toPx()), 15.dp.toPx())
-        drawCircle(accent, 5.dp.toPx())
-        drawCircle(ink, 2.dp.toPx())
+        Canvas(Modifier.matchParentSize().graphicsLayer {}) {
+            val r = size.minDimension / 2f - 4.dp.toPx()
+            if (r <= 0f) return@Canvas
+            fun point(degrees: Float, radius: Float): Offset {
+                val a = (degrees - 90f) * PI.toFloat() / 180f
+                return center + Offset(cos(a), sin(a)) * radius
+            }
+            val instant = frameTime.longValue
+            val angles = motion.anglesAt(instant)
+            drawLine(ink, point(angles.first + 180f, r * .08f),
+                point(angles.first, r * .47f), 6.dp.toPx(), StrokeCap.Round)
+            drawLine(ink, point(angles.second + 180f, r * .09f),
+                point(angles.second, r * .68f), 4.dp.toPx(), StrokeCap.Round)
+            val t = Instant.ofEpochMilli(instant).atZone(zone)
+            val secondAngle = (t.second + t.nano / 1_000_000_000f) * 6f
+            val end = point(secondAngle, r * .84f)
+            val start = point(secondAngle + 180f, r * .14f)
+            for (width in listOf(9f, 5f)) drawLine(accent.copy(alpha = .045f), start, end, width.dp.toPx(), StrokeCap.Round)
+            drawLine(accent, start, end, 1.5.dp.toPx(), StrokeCap.Round)
+            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .35f), Color.Transparent), center, 15.dp.toPx()), 15.dp.toPx())
+            drawCircle(accent, 5.dp.toPx())
+            drawCircle(ink, 2.dp.toPx())
+        }
     }
 }

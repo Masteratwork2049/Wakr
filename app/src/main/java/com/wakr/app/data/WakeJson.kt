@@ -5,6 +5,7 @@ import com.wakr.app.core.AlarmMission
 import com.wakr.app.core.AlarmSoundMode
 import com.wakr.app.core.MissionDifficulty
 import com.wakr.app.core.MissionType
+import com.wakr.app.core.MissionMode
 import com.wakr.app.core.ScanKind
 import com.wakr.app.core.ScanTarget
 import com.wakr.app.core.VibrationPattern
@@ -56,6 +57,8 @@ internal fun WakeOptions.toJson() = JSONObject()
     .put("emergencyStopEnabled", emergencyStopEnabled)
     .put("maxMutes", maxMutes ?: JSONObject.NULL)
     .put("muteGapSeconds", muteGapSeconds)
+    .put("missionMode", missionMode.name)
+    .put("harderAfterSnooze", harderAfterSnooze)
     .put("unlockMissions", jsonArray(unlockMissions, AlarmMission::toJson))
 
 internal fun JSONObject.toWakeOptions() = WakeOptions(
@@ -90,6 +93,8 @@ internal fun JSONObject.toWakeOptions() = WakeOptions(
         else -> optInt("maxMutes", 1).coerceIn(0, 5)
     },
     muteGapSeconds = optInt("muteGapSeconds", 30).takeIf { it == 30 || it == 45 || it >= 60 && it % 60 == 0 } ?: 30,
+    missionMode = enum("missionMode", MissionMode.CHAIN),
+    harderAfterSnooze = optBoolean("harderAfterSnooze"),
     unlockMissions = optJSONArray("unlockMissions")?.records(JSONObject::toMission).orEmpty(),
 )
 

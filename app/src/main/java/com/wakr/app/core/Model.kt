@@ -52,6 +52,11 @@ data class Alarm(
     val missionMuteCount: Int? = null,
     val hasPrivateUnlockMissions: Boolean = false,
     val ringSoundUri: String? = null,
+    /** An override is keyed to one date in the schedule's zone. It never edits the repeat rule. */
+    val onceDay: Long? = null,
+    val onceMinute: Int? = null,
+    /** Count distinct firings, excluding snoozes, retries and restarts. */
+    val occurrenceCount: Long = 0,
 ) {
     val isOneShot: Boolean get() = days.isEmpty()
 
@@ -73,16 +78,21 @@ data class Alarm(
         }
         val start = maxOf(today, resume ?: today)
         val fixed = wake.scheduledDateEpochDay?.takeIf { isOneShot }?.let(LocalDate::ofEpochDay)
+        fun scheduledTime(date: LocalDate): ZonedDateTime {
+            val minute = onceMinute?.takeIf { date.toEpochDay() == onceDay && it in 0..1439 }
+            val wall = minute?.let { LocalTime.of(it / 60, it % 60) } ?: time
+            return date.atTime(wall.withSecond(0).withNano(0)).atZone(zone)
+        }
         val dates = when {
             fixed != null -> sequenceOf(fixed)
             isOneShot -> {
-                val first = start.atTime(time).atZone(zone)
+                val first = scheduledTime(start)
                 sequenceOf(if (first.isAfter(now)) start else start.plusDays(1))
             }
             else -> (0L..14L).asSequence().map(start::plusDays).filter { it.dayOfWeek in days }
         }
         return dates.filter { it >= start && it != skippedOccurrenceDate }
-            .map { it.atTime(time.withSecond(0).withNano(0)).atZone(zone) }
+            .map { scheduledTime(it) }
             .firstOrNull { it.isAfter(now) && it.toInstant().toEpochMilli() != skippedOccurrenceMillis }
             ?.withZoneSameInstant(now.zone)
     }

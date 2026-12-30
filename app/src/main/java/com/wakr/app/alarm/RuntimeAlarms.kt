@@ -58,7 +58,7 @@ internal object RuntimeAlarms {
         store.updateAlarms { alarms -> alarms.mapNotNull { a ->
             val raw = changes["pending:${a.id}"] as? String ?: return@mapNotNull a
             val result = parseAlarms(raw).singleOrNull() ?: return@mapNotNull null
-            a.copy(enabled = result.enabled, snoozedUntilMillis = result.snoozedUntilMillis,
+            a.copy(occurrenceCount = result.occurrenceCount, enabled = result.enabled, snoozedUntilMillis = result.snoozedUntilMillis,
                 skippedOccurrenceDate = result.skippedOccurrenceDate, skippedOccurrenceMillis = result.skippedOccurrenceMillis,
                 ringingAt = result.ringingAt, missedRetries = result.missedRetries,
                 snoozeCount = result.snoozeCount, missionIndex = result.missionIndex,

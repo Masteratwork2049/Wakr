@@ -292,6 +292,19 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
             }
         }
         val snackbar = remember { SnackbarHostState() }
+        var healthOpen by rememberSaveable { mutableStateOf(false) }
+        if (healthOpen) {
+            val alarms by vm.alarms.collectAsStateWithLifecycle()
+            com.wakr.app.ui.screens.AlarmHealthSheet(
+                alarms = alarms, onClose = { healthOpen = false },
+                onTest = { draft ->
+                    healthOpen = false
+                    vm.saveAlarm(draft) {
+                        scope.launch { snackbar.showSnackbar("Test alarm set. Lock your phone to test it.") }
+                    }
+                },
+            )
+        }
         fun saveWithConfirmation(draft: Alarm) = guardAlarmChanges(setOf(draft.id)) {
             vm.saveAlarm(draft) { saved ->
                 val now = java.time.ZonedDateTime.now()
@@ -384,7 +397,11 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                     }
                 } else {
                     TopAppBar(
-                        title = {},
+                        title = {
+                            if (activeTab == Tab.ALARMS) {
+                                com.wakr.app.ui.screens.HealthAction { healthOpen = true }
+                            }
+                        },
                         expandedHeight = 80.dp,
                         actions = {
                             AlarmLayoutPill(
@@ -475,6 +492,17 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                         guardAlarmChanges(setOf(id)) { vm.toggleAlarm(id) }
                                     } }, onEdit = ::requestEdit,
                                     onAddAlarm = { showNewAlarmPicker = true },
+                                    onSkipOnce = { id, at ->
+                                        guardAlarmChanges(setOf(id)) { vm.skipNext(id, at) }
+                                    },
+                                    onChangeOnce = { id, at, wall ->
+                                        guardAlarmChanges(setOf(id)) {
+                                            vm.changeNext(id, at, wall) { success ->
+                                                scope.launch { snackbar.showSnackbar(if (success)
+                                                    "Changed once. Repeat schedule kept." else "Schedule changed. Check the next alarm.") }
+                                            }
+                                        }
+                                    },
                                     onDeleteAlarms = { ids -> guardAlarmChanges(ids) { vm.deleteAlarms(ids) } },
                                     onSelectionCountChange = { alarmSelectionCount = it },
                                     clearSelectionSignal = clearSelectionSignal, deleteClickSignal = deleteClickSignal,
