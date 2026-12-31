@@ -113,6 +113,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.wakr.app.ui.elasticClickable
+import com.wakr.app.ui.fullGlass
+import com.wakr.app.ui.controlLens
+import com.wakr.app.ui.controlSource
+import com.wakr.app.data.GlassPart
 import com.wakr.app.ui.glass
 import com.wakr.app.ui.theme.ClockFace
 import com.wakr.app.ui.theme.Numerals
@@ -381,8 +385,9 @@ internal fun DayChip(label: String, selected: Boolean, modifier: Modifier, onCli
     Box(
         modifier = modifier
             .height(46.dp)
-            .clip(RoundedCornerShape(shapeRadius))
-            .background(fill)
+            .then(if (fullGlass(GlassPart.CONTROLS))
+                Modifier.controlLens(controlSource(), RoundedCornerShape(shapeRadius), fill, solid = selected)
+            else Modifier.clip(RoundedCornerShape(shapeRadius)).background(fill))
             .elasticClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -534,12 +539,15 @@ internal fun SheetHeaderButton(
     Row(
         modifier = modifier
             .heightIn(min = 46.dp)
-            .clip(CircleShape)
-            .background(
+            .then(if (enabled && fullGlass(GlassPart.CONTROLS)) {
+                Modifier.controlLens(controlSource(), CircleShape,
+                    if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                    solid = true)
+            } else Modifier.clip(CircleShape).background(
                 if (!enabled) MaterialTheme.colorScheme.surfaceVariant
                 else if (primary) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (opaque) 1f else .70f)
-            )
+            ))
             .elasticClickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

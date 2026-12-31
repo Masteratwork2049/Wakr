@@ -175,6 +175,7 @@ fun Modifier.elasticClickable(
 ): Modifier {
     return this.luminousElasticClickable(
         enabled = enabled,
+        lensPart = GlassPart.CONTROLS,
         shape = CircleShape,
         onClick = onClick,
     )

@@ -1,6 +1,10 @@
 package com.wakr.app.ui.screens
 
 import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.fullGlass
+import com.wakr.app.ui.controlLens
+import com.wakr.app.ui.controlSource
+import com.wakr.app.data.GlassPart
 import com.wakr.app.ui.WakrTextButton
 import com.wakr.app.ui.WakrSwitch
 import com.wakr.app.ui.WakrIconButton
@@ -202,8 +206,9 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .then(if (fullGlass(GlassPart.CONTROLS))
+                        Modifier.controlLens(controlSource(), color = MaterialTheme.colorScheme.primaryContainer, solid = true)
+                    else Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer))
                     .elasticClickable(onClick = back),
                 contentAlignment = Alignment.Center,
             ) {
@@ -869,8 +874,10 @@ private fun SettingsNavigateRow(
         if (trailing != null) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .then(if (fullGlass(GlassPart.CONTROLS))
+                        Modifier.controlLens(controlSource(), RoundedCornerShape(18.dp),
+                            MaterialTheme.colorScheme.primaryContainer, solid = true)
+                    else Modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer))
                     .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
                 Text(

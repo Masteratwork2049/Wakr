@@ -12,6 +12,7 @@ import com.wakr.app.core.withAddedSeconds
 import com.wakr.app.data.ClockStore
 import java.time.Duration
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -159,7 +160,13 @@ internal object TimerRuntime {
     }
 
     private suspend fun <T> transaction(action: suspend () -> T): T =
-        mutex.withLock { withContext(NonCancellable) { action() } }
+        // AlarmManager and notification binder calls can block a button release.
+        // Keep the same atomic transaction, order and cancellation boundary.
+        mutex.withLock {
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) { action() }
+            }
+        }
 
     private fun ClockTimer.withCurrentDeadline(context: Context) = copy(
         wallDeadlineMillis = System.currentTimeMillis() + remaining(SystemClock.elapsedRealtime()).toMillis(),
