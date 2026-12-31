@@ -57,6 +57,8 @@ data class Alarm(
     val onceMinute: Int? = null,
     /** Count distinct firings, excluding snoozes, retries and restarts. */
     val occurrenceCount: Long = 0,
+    /** Original occurrence owning a pending backup, even across snoozes or direct boot. */
+    val backupFor: Long? = null,
 ) {
     val isOneShot: Boolean get() = days.isEmpty()
 

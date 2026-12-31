@@ -34,7 +34,7 @@ internal object RuntimeAlarms {
             missions = emptyList(), privateMissionCount = maxOf(alarm.ringMissions.size, alarm.privateMissionCount), createdAt = null, wake = WakeOptions(
                 relativeTriggerMillis = w.relativeTriggerMillis, scheduledDateEpochDay = w.scheduledDateEpochDay, pausedUntilEpochDay = w.pausedUntilEpochDay,
                 timeZoneId = w.timeZoneId, deleteAfterDismiss = w.deleteAfterDismiss,
-                repeatMissedCount = w.repeatMissedCount, reRingIntervalMin = w.reRingIntervalMin,
+                backupMinutes = w.backupMinutes, repeatMissedCount = w.repeatMissedCount, reRingIntervalMin = w.reRingIntervalMin,
                 silenceAfterMin = w.silenceAfterMin, flashEnabled = w.flashEnabled,
                 flashStrobeEnabled = w.flashStrobeEnabled,
                 snoozeDurationMin = w.snoozeDurationMin, maxSnoozes = w.maxSnoozes,
@@ -58,7 +58,7 @@ internal object RuntimeAlarms {
         store.updateAlarms { alarms -> alarms.mapNotNull { a ->
             val raw = changes["pending:${a.id}"] as? String ?: return@mapNotNull a
             val result = parseAlarms(raw).singleOrNull() ?: return@mapNotNull null
-            a.copy(occurrenceCount = result.occurrenceCount, enabled = result.enabled, snoozedUntilMillis = result.snoozedUntilMillis,
+            a.copy(backupFor = result.backupFor, occurrenceCount = result.occurrenceCount, enabled = result.enabled, snoozedUntilMillis = result.snoozedUntilMillis,
                 skippedOccurrenceDate = result.skippedOccurrenceDate, skippedOccurrenceMillis = result.skippedOccurrenceMillis,
                 ringingAt = result.ringingAt, missedRetries = result.missedRetries,
                 snoozeCount = result.snoozeCount, missionIndex = result.missionIndex,

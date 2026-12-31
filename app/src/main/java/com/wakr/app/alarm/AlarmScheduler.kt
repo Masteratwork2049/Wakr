@@ -29,7 +29,7 @@ import java.time.ZonedDateTime
  * declared alongside it capped at API 32, where `USE_EXACT_ALARM` does not yet exist. The check in
  * [canScheduleExact] therefore only ever fails on 31–32 with the permission revoked.
  *
- * ## One PendingIntent per alarm
+ * ## One primary PendingIntent per alarm, plus an optional independent backup
  *
  * The request code is the alarm's id, so rescheduling replaces rather than duplicates, and
  * cancelling needs nothing but the id. `FLAG_UPDATE_CURRENT` keeps the extras fresh when a
@@ -46,7 +46,9 @@ object AlarmScheduler {
         val am = context.getSystemService<AlarmManager>() ?: return
         RuntimeAlarms.mirror(context, alarm)
         val next = alarm.nextFire(ZonedDateTime.now(zone))
-        if (next == null) {
+        val backup = BackupScheduler.schedule(context, am, alarm, next?.toInstant()?.toEpochMilli(), zone)
+        // A snooze or retry capped at the backup deadline needs just one callback.
+        if (next == null || (backup != null && alarm.snoozedUntilMillis == backup.due)) {
             am.cancel(firePendingIntent(context, alarm.id))
             UpcomingAlarm.cancel(context, alarm.id)
             return
@@ -84,6 +86,7 @@ object AlarmScheduler {
     fun cancel(context: Context, id: Long) {
         RuntimeAlarms.forget(context, id)
         val am = context.getSystemService<AlarmManager>() ?: return
+        BackupScheduler.cancel(context, am, id)
         am.cancel(firePendingIntent(context, id))
         UpcomingAlarm.cancel(context, id)
     }
@@ -99,7 +102,7 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun showPendingIntent(context: Context): PendingIntent =
+    internal fun showPendingIntent(context: Context): PendingIntent =
         PendingIntent.getActivity(
             context,
             0,

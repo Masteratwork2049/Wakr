@@ -31,10 +31,12 @@ fun AlarmEditPage(
 
     var hour by rememberSaveable(initial.id) { mutableStateOf(initial.time.hour) }
     var minute by rememberSaveable(initial.id) { mutableStateOf(initial.time.minute) }
-    var pm by rememberSaveable(initial.id) { mutableStateOf(initial.time.hour >= 12) }
-    var editingHour by rememberSaveable(initial.id) { mutableStateOf(true) }
+    var page by rememberSaveable(initial.id) { mutableStateOf(EditStep.QUICK) }
     var label by rememberSaveable(initial.id) { mutableStateOf(if (creating) initial.label.ifBlank { "Alarm" } else initial.label) }
-    var days by remember(initial.id) { mutableStateOf(initial.days) }
+    var days by rememberSaveable(initial.id, stateSaver = androidx.compose.runtime.saveable.Saver<Set<java.time.DayOfWeek>, IntArray>(
+        save = { days -> days.map { it.value }.toIntArray() },
+        restore = { numbers -> numbers.map { java.time.DayOfWeek.of(it) }.toSet() }
+    )) { mutableStateOf(initial.days) }
     var vibrate by rememberSaveable(initial.id) { mutableStateOf(initial.vibrate) }
     var soundUri by rememberSaveable(initial.id) { mutableStateOf(initial.soundUri) }
 
@@ -51,39 +53,21 @@ fun AlarmEditPage(
 
     var preview by remember { mutableStateOf<Alarm?>(null) }
     fun draft(): Alarm {
-        val saveHour = if (is24Hour) hour else if (pm) (hour % 12) + 12 else hour % 12
-        val time = LocalTime.of(saveHour, minute)
+        val time = LocalTime.of(hour, minute)
         return initial.copy(missions = missions, wake = wake.forAlarmSave(days, time), time = time,
             label = label.trim(), days = days, vibrate = vibrate, soundUri = soundUri)
     }
 
-    AlarmFullscreenDialog(onDismiss, slideVertically = true) { closeAfter ->
-        AlarmPickerSheetContent(
-            wake = wake, setWake = { wake = it }, setDays = { days = it },
-            missions = missions, onMissions = { missions = it },
-            fullscreen = true,
-            title = if (creating) "New Alarm" else "Edit Alarm",
-            initialRelative = relative,
-            creating = creating,
-            hour = hour,
-            minute = minute,
-            is24Hour = is24Hour,
-            pm = pm,
-            editingHour = editingHour,
-            label = label,
-            days = days,
-            weekOrder = weekStart.order(systemFirstDay()),
-            vibrate = vibrate,
-            soundLabel = soundLabel,
-            showDelete = onDelete != null,
-            onHourChange = { hour = it },
-            onMinuteChange = { minute = it },
-            onPmChange = { pm = it },
-            onEditingHourChange = { editingHour = it },
-            onLabelChange = { label = it },
-            onToggleDay = { day -> days = if (day in days) days - day else days + day },
-            onVibrateChange = { vibrate = it },
-            onSoundClick = openSoundSelector,
+    fun up() { page = if (page == EditStep.BACKUP) EditStep.ADVANCED else EditStep.QUICK }
+    AlarmFullscreenDialog(onDismiss, slideVertically = true,
+        onNavigateUp = if (page != EditStep.QUICK) ({ up() }) else null) { closeAfter ->
+        QuickAlarmEditor(
+            alarm = draft(), creating = creating, page = page, navigate = { page = it }, onUp = ::up,
+            setWake = { wake = it }, setDays = { days = it }, setMissions = { missions = it },
+            relative = relative, use24 = is24Hour, weekOrder = weekStart.order(systemFirstDay()),
+            soundLabel = soundLabel, showDelete = onDelete != null,
+            setTime = { hour = it.hour; minute = it.minute },
+            setName = { label = it }, vibrate = { vibrate = it }, sound = openSoundSelector,
             onCancel = { closeAfter(onDismiss) },
             onPreview = { preview = draft() },
             onSave = { duplicate ->

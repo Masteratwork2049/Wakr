@@ -91,7 +91,7 @@ class AlarmService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Notifications.ensureChannels(this)
         when (intent?.action) {
-            ACTION_START -> startRinging(intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L), intent.getLongExtra(UpcomingAlarm.AT, 0), startId)
+            ACTION_START -> startRinging(intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L), intent.getLongExtra(UpcomingAlarm.AT, 0), startId, intent.getBooleanExtra(BackupScheduler.ACTION, false))
             ACTION_START_TIMER -> startTimerChime(startId)
             else -> stopSelf(startId)
         }
@@ -100,7 +100,7 @@ class AlarmService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startRinging(id: Long, at: Long, startId: Int) {
+    private fun startRinging(id: Long, at: Long, startId: Int, backup: Boolean) {
         scope.launch {
             starts.withLock {
                 val alarm = RuntimeAlarms.read(this@AlarmService).firstOrNull { it.id == id }
@@ -109,7 +109,10 @@ class AlarmService : Service() {
                     if (!active) stopSelf(startId)
                     return@launch
                 }
-                if (occurrence == (id to at) && active) return@launch
+                if (occurrence == (id to at) && active) {
+                    if (backup) armTimeout(alarm.wake.silenceAfterMin ?: RuntimeAlarms.settings(this@AlarmService).alarms.silenceAfterMinutes)
+                    return@launch
+                }
                 val settings = RuntimeAlarms.settings(this@AlarmService)
                 stopPreview?.invoke()
                 resetMute()
@@ -215,6 +218,11 @@ class AlarmService : Service() {
         volumeGuard?.cancel()
         if (uri != SILENT) monitorAlertVolume()
         if (shouldVibrate) vibrate(pattern)
+        armTimeout(silenceMinutes)
+    }
+
+    private fun armTimeout(silenceMinutes: Int) {
+        silenceJob?.cancel()
         // This timeout belongs to the active ringer, not a pending replacement's load job.
         silenceJob = scope.launch {
             if (silenceMinutes <= 0) return@launch

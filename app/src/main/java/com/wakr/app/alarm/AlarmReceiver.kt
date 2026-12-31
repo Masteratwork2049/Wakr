@@ -4,6 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.wakr.app.core.BackupTicket
+import com.wakr.app.core.acceptBackup
+import com.wakr.app.core.beginRing
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,6 +30,8 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_RESUME_RING -> startRing(app, intent.getLongExtra(EXTRA_ID, -1L), intent.getLongExtra(UpcomingAlarm.AT, -1L))
+                    BackupScheduler.ACTION -> backup(app, intent.getLongExtra(EXTRA_ID, -1L),
+                        BackupTicket(intent.getLongExtra(UpcomingAlarm.AT, 0), intent.getLongExtra(BackupScheduler.DUE, 0)))
                     ACTION_FIRE -> fire(app, intent.getLongExtra(EXTRA_ID, -1L), intent.getLongExtra(UpcomingAlarm.AT, 0))
                     UpcomingAlarm.SHOW, UpcomingAlarm.SKIP -> UpcomingAlarm.receive(app, intent)
                     ACTION_TIMER_EXPIRED -> TimerRuntime.expire(app, intent.getLongExtra(EXTRA_ID, -1L))
@@ -43,17 +49,7 @@ class AlarmReceiver : BroadcastReceiver() {
             if (alarm.id != id || !alarm.enabled || (at > 0 && !UpcomingAlarm.matches(alarm, at))) alarm
             else {
                 firing = alarm
-                val continuation = alarm.snoozedUntilMillis == at
-                alarm.copy(occurrenceCount = if (continuation) alarm.occurrenceCount else alarm.occurrenceCount + 1,
-                    ringingAt = at, firstRingAt = alarm.firstRingAt?.takeIf { continuation } ?: at,
-                    ringSoundUri = alarm.ringSoundUri.takeIf { continuation },
-                    snoozeCount = alarm.snoozeCount.takeIf { continuation } ?: 0,
-                    missionMuteCount = if (continuation) alarm.missionMuteCount else 0,
-                    missionIndex = alarm.missionIndex.takeIf { continuation } ?: 0,
-                    rebootCount = alarm.rebootCount.takeIf { continuation } ?: 0,
-                    missedRetries = if (continuation) alarm.missedRetries else 0, enabled = !alarm.isOneShot, snoozedUntilMillis = null, skippedOccurrenceMillis = at.takeIf { it > 0 } ?: alarm.skippedOccurrenceMillis,
-                    skippedOccurrenceDate = if (at > 0) java.time.Instant.ofEpochMilli(at).atZone(alarm.scheduleZone(java.time.ZoneId.systemDefault())).toLocalDate()
-                        else java.time.LocalDate.now())
+                alarm.beginRing(at, ZoneId.systemDefault())
             }
         } }
         val alarm = firing ?: return
@@ -63,10 +59,22 @@ class AlarmReceiver : BroadcastReceiver() {
         startRing(context, alarm.id, at)
     }
 
-    private fun startRing(context: Context, id: Long, at: Long) {
+    private suspend fun backup(context: Context, id: Long, ticket: BackupTicket) {
+        var accepted: Long? = null
+        val result = RuntimeAlarms.update(context) { alarms -> alarms.map { alarm ->
+            if (alarm.id != id) alarm else alarm.acceptBackup(ticket, System.currentTimeMillis(), ZoneId.systemDefault())
+                ?.also { accepted = it.ringingAt } ?: alarm
+        } }
+        val at = accepted ?: return
+        result.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(context, it) }
+        // Same token resumes a lost service or extends a live one without replacing the mission.
+        startRing(context, id, at, backup = true)
+    }
+
+    private fun startRing(context: Context, id: Long, at: Long, backup: Boolean = false) {
         if (id < 0 || at <= 0) return
         ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java)
-            .setAction(AlarmService.ACTION_START).putExtra(EXTRA_ID, id).putExtra(UpcomingAlarm.AT, at))
+            .setAction(AlarmService.ACTION_START).putExtra(BackupScheduler.ACTION, backup).putExtra(EXTRA_ID, id).putExtra(UpcomingAlarm.AT, at))
     }
 
     companion object {

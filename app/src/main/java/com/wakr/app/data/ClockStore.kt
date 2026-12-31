@@ -80,7 +80,7 @@ class ClockStore internal constructor(private val prefs: DataStore<Preferences>)
         }
     }
 
-    val settings: Flow<ClockSettings> = prefs.data.map { it.toSettings() }
+    val settings: Flow<ClockSettings> = prefs.data.map { it.toSettings() }.distinctUntilChanged().flowOn(Dispatchers.Default)
     val alarms: Flow<List<Alarm>> = prefs.data.map { it[KEY_ALARMS] }
         .distinctUntilChanged()
         .map { raw -> raw?.let(::parseAlarms) ?: SEED_ALARMS }
@@ -113,13 +113,11 @@ class ClockStore internal constructor(private val prefs: DataStore<Preferences>)
         }
     }
 
-    val cities: Flow<List<WorldCity>> = prefs.data.map { p ->
-        p[KEY_CITIES]?.let(::parseCities) ?: SEED_CITIES
-    }
-    val timers: Flow<List<ClockTimer>> = prefs.data.map { it.readTimers() }.distinctUntilChanged()
-    val stopwatch: Flow<Stopwatch> = prefs.data.map { p ->
-        p[KEY_STOPWATCH]?.let(::parseStopwatch) ?: Stopwatch()
-    }
+    val cities: Flow<List<WorldCity>> = prefs.data.map { it[KEY_CITIES] }.distinctUntilChanged()
+        .map { it?.let(::parseCities) ?: SEED_CITIES }.flowOn(Dispatchers.Default)
+    val timers: Flow<List<ClockTimer>> = prefs.data.map { it.readTimers() }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    val stopwatch: Flow<Stopwatch> = prefs.data.map { it[KEY_STOPWATCH] }.distinctUntilChanged()
+        .map { it?.let(::parseStopwatch) ?: Stopwatch() }.flowOn(Dispatchers.Default)
 
     /** A one-shot read, for the receivers and services that have no scope to collect in. */
     suspend fun settingsNow(): ClockSettings = settings.first()
@@ -293,7 +291,8 @@ internal fun Preferences.toSettings() = ClockSettings(
         silenceAfterMinutes = this[intPreferencesKey("silenceAfter")] ?: 10,
         snoozeMinutes = this[intPreferencesKey("snooze")] ?: 10,
         cards24Hour = this[booleanPreferencesKey("alarmCards24Hour")] ?: false,
-        listLayout = this[booleanPreferencesKey("alarmListLayout")] ?: false,
+        layout = enumOr(this[stringPreferencesKey("alarmLayout")],
+            if (this[booleanPreferencesKey("alarmListLayout")] == true) AlarmLayout.LIST else AlarmLayout.GRID),
         defaultMissedAlarmRepeats = this[intPreferencesKey("defaultMissedAlarmRepeats")] ?: 0,
         weekStart = enumOr(this[stringPreferencesKey("weekStart")], WeekStart.SYSTEM),
     ),
@@ -323,7 +322,7 @@ internal fun Preferences.toSettings() = ClockSettings(
 
 internal fun androidx.datastore.preferences.core.MutablePreferences.writeSettings(s: ClockSettings) {
     this[booleanPreferencesKey("alarmCards24Hour")] = s.alarms.cards24Hour
-    this[booleanPreferencesKey("alarmListLayout")] = s.alarms.listLayout
+    this[stringPreferencesKey("alarmLayout")] = s.alarms.layout.name
     this[intPreferencesKey("defaultMissedAlarmRepeats")] = s.alarms.defaultMissedAlarmRepeats
     this[intPreferencesKey("silenceAfter")] = s.alarms.silenceAfterMinutes
     this[intPreferencesKey("snooze")] = s.alarms.snoozeMinutes
@@ -365,6 +364,7 @@ internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
                 .put("groupPaused", a.pausedByGroup).put("ringingAt", a.ringingAt).put("missedRetries", a.missedRetries)
                 .put("snoozeCount", a.snoozeCount)
                 .put("missionIndex", a.missionIndex)
+                .put("backupFor", a.backupFor)
                 .put("occurrenceCount", a.occurrenceCount)
                 .put("onceDay", a.onceDay)
                 .put("onceMinute", a.onceMinute)
@@ -396,6 +396,7 @@ internal fun parseAlarms(s: String): List<Alarm> = runCatching {
             missions = o.optJSONArray("missions")?.records(JSONObject::toMission).orEmpty(),
             createdAt = o.longOrNull("createdAt"),
             pausedByGroup = o.optBoolean("groupPaused"), ringingAt = o.longOrNull("ringingAt"),
+            backupFor = o.longOrNull("backupFor"),
             occurrenceCount = o.optLong("occurrenceCount", 0L).coerceAtLeast(0L),
             onceDay = o.longOrNull("onceDay"),
             onceMinute = o.optInt("onceMinute", -1).takeIf { it in 0..1439 },

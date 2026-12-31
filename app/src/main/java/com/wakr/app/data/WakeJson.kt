@@ -46,6 +46,7 @@ internal fun WakeOptions.toJson() = JSONObject()
     .put("maxSnoozes", maxSnoozes ?: JSONObject.NULL)
     .put("shakeToSnooze", shakeToSnooze)
     .put("silenceAfterMin", silenceAfterMin)
+    .put("backupMinutes", backupMinutes)
     .put("repeatMissedCount", repeatMissedCount)
     .put("reRingIntervalMin", reRingIntervalMin)
     .put("deleteAfterDismiss", deleteAfterDismiss)
@@ -78,6 +79,7 @@ internal fun JSONObject.toWakeOptions() = WakeOptions(
     maxSnoozes = if (optBoolean("snoozeEnabled", true)) intOrNull("maxSnoozes") else 0,
     shakeToSnooze = optBoolean("shakeToSnooze", false),
     silenceAfterMin = intOrNull("silenceAfterMin"),
+    backupMinutes = optInt("backupMinutes", 0).takeIf { it in 1..120 } ?: 0,
     repeatMissedCount = optInt("repeatMissedCount", 0),
     reRingIntervalMin = optInt("reRingIntervalMin", 5),
     deleteAfterDismiss = optBoolean("deleteAfterDismiss", false),

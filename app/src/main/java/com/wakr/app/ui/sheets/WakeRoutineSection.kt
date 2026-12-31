@@ -29,6 +29,7 @@ private fun RoutineProfile.summary(): String = buildList {
     if (wake.stillAwakeChecksCount > 0) add("Wake checks × ${wake.stillAwakeChecksCount}")
     if (wake.unlockMissions.isNotEmpty()) add("${wake.lockBeforeRingMin.takeIf { it > 0 } ?: DEFAULT_PRE_RING_LOCK_MINUTES} min lock")
     if (wake.fadeInSeconds > 0) add("Gradual volume")
+    if (wake.backupMinutes > 0) add("Independent backup after ${wake.backupMinutes} min")
     if (wake.repeatMissedCount != 0) add("Retry missed alarm after ${wake.reRingIntervalMin} min")
 }.joinToString(" · ")
 
@@ -75,7 +76,7 @@ internal fun WakeRoutineSection(
                 Text(p.summary())
                 if (p.wake.unlockMissions.isNotEmpty()) Text("Changes during the lock require " +
                     p.wake.unlockMissions.joinToString { it.type.title } + ".")
-                Text("Replaces missions, snoozes, wake checks, fade, retries and protection in this draft. Emergency stop is enabled. Save the alarm to apply.")
+                Text("Replaces missions, snoozes, wake checks, fade, retries, backup and protection in this draft. Emergency stop is enabled. Save the alarm to apply.")
             } },
             confirmButton = { TextButton(onClick = {
                 onWake(p.applyTo(wake)); onMissions(p.missions); pending = null

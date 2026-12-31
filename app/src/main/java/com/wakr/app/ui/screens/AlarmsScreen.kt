@@ -247,7 +247,7 @@ fun AlarmsScreen(
     onEdit: (Alarm) -> Unit,
     contentPadding: PaddingValues,
     onAddAlarm: (() -> Unit)? = null,
-    listLayout: Boolean = false,
+    alarmLayout: com.wakr.app.data.AlarmLayout = com.wakr.app.data.AlarmLayout.GRID,
     onDuplicate: (List<Alarm>) -> Unit = {},
     onDeleteAlarms: ((Set<Long>) -> Unit)? = null,
     onSelectionCountChange: ((Int) -> Unit)? = null,
@@ -266,6 +266,8 @@ fun AlarmsScreen(
     val minute by com.wakr.app.ui.rememberWallTicker(60_000L)
     val now = remember(minute) { java.time.Instant.ofEpochMilli(minute).atZone(java.time.ZoneId.systemDefault()) }
     val next = remember(alarms, now) { nextOverview(alarms, now) }
+    val adaptive = alarmLayout == com.wakr.app.data.AlarmLayout.ADAPTIVE
+    val listLayout = alarmLayout != com.wakr.app.data.AlarmLayout.GRID
     val volumeWarning = rememberAlarmVolumeWarning(watchAlarmVolume)
     // Track how many cards are revealed during first-launch post-onboarding stagger
     var visibleCardsCount by remember(staggerEntranceToken) {
@@ -379,7 +381,7 @@ fun AlarmsScreen(
         if (removed.isNotEmpty()) {
             // Slightly longer than the visual exit so the final frame is not clipped by the list
             // mutation. The neighbouring cards then get their own spring placement animation.
-            kotlinx.coroutines.delay(360)
+            kotlinx.coroutines.delay(motion.duration(210).toLong())
             displayedAlarms = displayedAlarms.filter { it.id in sourceIds }
             exitingAlarmIds = exitingAlarmIds - removedIds
         }
@@ -459,6 +461,15 @@ fun AlarmsScreen(
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val usableWidth = maxWidth - start - end
                         val columns = if (!listLayout && usableWidth >= 280.dp) 2 else 1
+                        // Measure the shared tall clock geometry once per viewport.
+                        val limit = if (listLayout) 640.dp else if (columns == 1) 220.dp else Dp.Infinity
+                        val rowWidth = ((usableWidth - 12.dp * (columns - 1)) / columns).coerceIn(1.dp, limit)
+                        val am = if (!listLayout) fittedTime("AM", rowWidth, CONTENT_INSET_DP.dp) else null
+                        val pm = if (!listLayout) fittedTime("PM", rowWidth, CONTENT_INSET_DP.dp) else null
+                        val featured = next?.alarm?.id?.takeIf { adaptive && !inSelectionMode }
+                        val rows = remember(displayedAlarms, featured) {
+                            if (featured == null) displayedAlarms else displayedAlarms.filterNot { it.id == featured }
+                        }
                         // Keep a single lazy layout and stable keys. Changing the span count preserves
                         // the first visible alarm without composing two grids during the transition.
                         val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -471,9 +482,10 @@ fun AlarmsScreen(
                             item(key = "next-alarm", span = {
                                 androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan)
                             }) {
-                                if (!inSelectionMode) NextAlarmPill(next, now, onEdit, onSkipOnce, onChangeOnce, onAddAlarm)
+                                if (!inSelectionMode) NextAlarmPill(next, now, onEdit, onSkipOnce, onChangeOnce, onAddAlarm,
+                                    adaptive = adaptive, onToggle = onToggle, onSelect = { selectedIds = setOf(it) })
                             }
-                            itemsIndexed(displayedAlarms, key = { _, alarm -> alarm.id }) { index, alarm ->
+                            itemsIndexed(rows, key = { _, alarm -> alarm.id }, contentType = { _, _ -> alarmLayout }) { index, alarm ->
                                 val visible = alarm.id !in exitingAlarmIds && index < visibleCardsCount
                                 val move = if (motion == WakrMotion.REDUCED) Modifier else Modifier.animateItem(
                                     placementSpec = tween(motion.duration(250), easing = FastOutSlowInEasing))
@@ -486,7 +498,8 @@ fun AlarmsScreen(
                                 ) {
                                     AlarmTile(
                                         alarm = alarm, now = now, next = next?.alarm?.id == alarm.id,
-                                        maxTileWidth = if (listLayout) 640.dp else if (columns == 1) 220.dp else Dp.Infinity,
+                                        maxTileWidth = limit, tileWidth = rowWidth, fit = if (alarm.time.hour < 12) am else pm,
+                                        compact = adaptive && !inSelectionMode,
                                         listLayout = listLayout, order = order,
                                         selected = alarm.id in selectedIds || (widePane && editingAlarm?.id == alarm.id),
                                         inSelectionMode = inSelectionMode,
@@ -723,7 +736,7 @@ private fun AlarmTile(
     order: List<DayOfWeek>,
     selected: Boolean = false,
     inSelectionMode: Boolean = false,
-    maxTileWidth: Dp = Dp.Infinity,
+    maxTileWidth: Dp, tileWidth: Dp, fit: TimeFit?, compact: Boolean,
     listLayout: Boolean = false,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
@@ -751,10 +764,8 @@ private fun AlarmTile(
     val hour12 = if (use24h) alarm.time.hour else (alarm.time.hour % 12).takeIf { it != 0 } ?: 12
     val meridiem = if (use24h) "" else if (alarm.time.hour < 12) "AM" else "PM"
 
-    BoxWithConstraints(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = maxTileWidth)) {
-    val tileWidth = maxWidth
+    Box(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = maxTileWidth)) {
     val inset = CONTENT_INSET_DP.dp
-    val fit = if (!listLayout) fittedTime(meridiem = meridiem, tileWidth = tileWidth, target = inset) else null
     val hourCap = fit?.cap ?: 0.dp
     val timeToDays = hourCap * MERIDIEM_GAP_FRACTION - SWITCH_TOUCH_INSET_DP.dp - ALARM_DIGIT_BOTTOM_BLEED_DP.dp
     val tileHeight = inset * 2 + hourCap + timeToDays + SWITCH_ROW_VISIBLE_DP.dp
@@ -836,7 +847,23 @@ private fun AlarmTile(
                     ),
                 )
             }
-            if (listLayout) {
+            if (compact && LocalDensity.current.fontScale <= 1.25f && tileWidth >= 310.dp) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val stamp = remember(hour12, alarm.time, meridiem) {
+                        (if (meridiem.isBlank()) "%02d:%02d" else "%d:%02d").format(hour12, alarm.time.minute)
+                    }
+                    Text(stamp, color = ink, style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = ClockFace.family(32f, width = 72f, weight = 460)))
+                    if (meridiem.isNotEmpty()) Text(meridiem, color = ink, style = MaterialTheme.typography.labelLarge)
+                    Column(Modifier.weight(1f)) {
+                        if (alarm.label.isNotBlank()) AlarmNamePill(alarm.label, enabled = armed)
+                        Text(summary.status ?: summary.repeat, color = ink, style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    toggle()
+                }
+            } else if (listLayout) {
                 AlarmListRow(alarm, summary, hour12, meridiem, selected, next, armed, ink, tileWidth, toggle)
             } else {
                 val gridFit = checkNotNull(fit)

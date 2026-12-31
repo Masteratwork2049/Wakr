@@ -148,7 +148,7 @@ internal object WakeChecks {
             val retry = check.alarm.copy(id = store.nextId(), enabled = true, pausedByGroup = false, days = emptySet(),
                 ringingAt = null, firstRingAt = null, ringSoundUri = null, missionMuteCount = null, missionIndex = 0, missedRetries = 0, snoozeCount = 0,
                 rebootCount = 0, skippedOccurrenceDate = null, skippedOccurrenceMillis = null, snoozedUntilMillis = null,
-                isWakeCheckRetry = true, wake = check.alarm.wake.copy(relativeTriggerMillis = due, scheduledDateEpochDay = null,
+                isWakeCheckRetry = true, backupFor = null, wake = check.alarm.wake.copy(backupMinutes = 0, relativeTriggerMillis = due, scheduledDateEpochDay = null,
                     pausedUntilEpochDay = null, deleteAfterDismiss = true, volumePercent = 100, fadeInSeconds = 0,
                     maxSnoozes = 0, stillAwakeChecksCount = 0, silenceAfterMin = 0))
             RuntimeAlarms.update(c) { it + retry }

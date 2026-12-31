@@ -95,6 +95,8 @@ import com.wakr.app.alarm.Notifications
 import com.wakr.app.core.Alarm
 import com.wakr.app.core.WorldCity
 import com.wakr.app.data.DefaultStartupPage
+import com.wakr.app.data.AlarmLayout
+import androidx.compose.material.icons.outlined.Dashboard
 import com.wakr.app.data.order
 import com.wakr.app.ui.screens.AlarmsScreen
 import androidx.compose.material.icons.outlined.WbSunny
@@ -410,9 +412,9 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         actions = {
                             AlarmLayoutPill(
                                 visible = activeTab == Tab.ALARMS,
-                                listLayout = settings.alarms.listLayout,
-                                onToggle = {
-                                    vm.updateSettings { it.copy(alarms = it.alarms.copy(listLayout = !it.alarms.listLayout)) }
+                                layout = settings.alarms.layout,
+                                onSelect = { layout ->
+                                    vm.updateSettings { it.copy(alarms = it.alarms.copy(layout = layout)) }
                                 },
                             )
                             if (activeTab == Tab.ALARMS) com.wakr.app.ui.screens.HealthAction { healthOpen = true }
@@ -451,6 +453,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
 
           GlassBackdrop(Modifier.fillMaxSize()) {
             val pagerState = rememberPagerState(initialPage = activeTab.ordinal, pageCount = { Tab.entries.size })
+            val jumpOffset = remember { Animatable(0f) }
             var pagerNavigationTarget by remember { mutableStateOf<Int?>(null) }
             var pagerNavigationRequest by remember { mutableIntStateOf(0) }
             LaunchedEffect(activeTab, pagerNavigationRequest) {
@@ -460,9 +463,16 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 // Cancel/retarget immediately instead of leaving that interrupted scroll unfinished.
                 val request = pagerNavigationRequest
                 try {
+                    jumpOffset.snapTo(0f)
                     if (pagerState.currentPage != destination || pagerState.currentPageOffsetFraction != 0f) {
                         if (motion == WakrMotion.REDUCED) pagerState.scrollToPage(destination)
-                        else pagerState.animateScrollToPage(destination,
+                        else if (kotlin.math.abs(destination - pagerState.currentPage) > 1) {
+                            // A dock jump should not compose every intervening screen.
+                            val direction = if (destination > pagerState.currentPage) 1f else -1f
+                            pagerState.scrollToPage(destination)
+                            jumpOffset.snapTo(direction * 18f)
+                            jumpOffset.animateTo(0f, tween(motion.duration(175), easing = FastOutSlowInEasing))
+                        } else pagerState.animateScrollToPage(destination,
                             animationSpec = tween(motion.duration(270), easing = FastOutSlowInEasing))
                     }
                 } finally {
@@ -492,7 +502,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                 AlarmsScreen(alarms = alarms, weekStart = settings.alarms.weekStart,
                                     staggerEntranceToken = isPostOnboardingStaggerToken,
                                     onStaggerConsumed = { isPostOnboardingStaggerToken = 0 },
-                                    listLayout = settings.alarms.listLayout,
+                                    alarmLayout = settings.alarms.layout,
                                     selectAllSignal = selectAllSignal,
                                     duplicateSignal = duplicateSignal,
                                     onDuplicate = { selection -> selection.forEach { vm.saveAlarm(it.asDuplicate()) } },
@@ -545,7 +555,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         val timers by vm.timers.collectAsStateWithLifecycle()
                         val now = rememberElapsedTicker(active = timers.any {
                             it.state == com.wakr.app.core.TimerState.RUNNING || it.state == com.wakr.app.core.TimerState.FINISHED
-                        } && pagerState.currentPage == Tab.TIMERS.ordinal && !showSettings)
+                        } && pagerState.settledPage == Tab.TIMERS.ordinal && !pagerState.isScrollInProgress && !showSettings)
                         TimersScreen(
                             timers = timers,
                             draft = vm.draftDuration,
@@ -591,7 +601,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
 
                     Tab.STOPWATCH -> {
                         val sw by vm.stopwatch.collectAsStateWithLifecycle()
-                        val now by rememberElapsedTicker(active = sw.running && pagerState.currentPage == Tab.STOPWATCH.ordinal && !showSettings)
+                        val now by rememberElapsedTicker(active = sw.running && pagerState.settledPage == Tab.STOPWATCH.ordinal && !pagerState.isScrollInProgress && !showSettings)
                         StopwatchScreen(
                             stopwatch = sw,
                             nowElapsedMillis = now,
@@ -612,7 +622,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                     alarmSelectionCount == 0 && worldPresentation.deletionSelection.value.isEmpty(),
                 flingBehavior = PagerDefaults.flingBehavior(pagerState,
                     snapAnimationSpec = spring(stiffness = 380f, dampingRatio = .86f)),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { translationX = jumpOffset.value.dp.toPx() },
             ) { pageContent(Tab.entries[it]) }
 
             val dockTab = if (pagerNavigationTarget == null)
@@ -706,9 +716,24 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
 
 
 @Composable
-internal fun AlarmLayoutPill(visible: Boolean, listLayout: Boolean, onToggle: () -> Unit) {
-    if (visible) IconButton(onClick = onToggle) {
-        Icon(if (listLayout) Icons.Outlined.GridView else Icons.Outlined.ViewList,
-            contentDescription = if (listLayout) "Grid view" else "List view")
+internal fun AlarmLayoutPill(visible: Boolean, layout: AlarmLayout, onSelect: (AlarmLayout) -> Unit) {
+    if (!visible) return
+    var expanded by remember { mutableStateOf(false) }
+    fun iconFor(value: AlarmLayout) = when (value) {
+        AlarmLayout.GRID -> Icons.Outlined.GridView
+        AlarmLayout.LIST -> Icons.Outlined.ViewList
+        AlarmLayout.ADAPTIVE -> Icons.Outlined.Dashboard
+    }
+    Box {
+        IconButton(onClick = { expanded = true }) { Icon(iconFor(layout), "Alarm layout, ${layout.label}") }
+        androidx.compose.material3.DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            AlarmLayout.entries.forEach { choice ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(choice.label) },
+                    leadingIcon = { Icon(iconFor(choice), null) },
+                    trailingIcon = { androidx.compose.material3.RadioButton(selected = choice == layout, onClick = null) },
+                    onClick = { expanded = false; onSelect(choice) })
+            }
+        }
     }
 }

@@ -5,7 +5,7 @@ internal fun Alarm.preservingDismissal(previous: Alarm?): Alarm {
     val sameOccurrence = previous != null && previous.enabled == enabled &&
         previous.time == time && previous.days == days && previous.wake.scheduledDateEpochDay == wake.scheduledDateEpochDay &&
         previous.wake.timeZoneId == wake.timeZoneId
-    return copy(snoozedUntilMillis = null, ringingAt = null, missedRetries = 0,
+    return copy(backupFor = null, snoozedUntilMillis = null, ringingAt = null, missedRetries = 0,
         snoozeCount = 0, missionIndex = 0, rebootCount = 0, firstRingAt = null, missionMuteCount = null, ringSoundUri = null,
         occurrenceCount = if (previous != null && previous.missions == missions &&
             previous.wake.missionMode == wake.missionMode) previous.occurrenceCount else 0L,

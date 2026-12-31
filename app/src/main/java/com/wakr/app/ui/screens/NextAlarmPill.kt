@@ -1,6 +1,10 @@
 package com.wakr.app.ui.screens
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.unit.sp
+import com.wakr.app.ui.AlarmNamePill
+import com.wakr.app.ui.Horizon
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
@@ -28,6 +32,7 @@ import java.time.format.DateTimeFormatter
 internal fun NextAlarmPill(
     due: ScheduledAlarm?, now: ZonedDateTime, edit: (Alarm) -> Unit, skip: (Long, Long) -> Unit,
     change: (Long, Long, LocalTime) -> Unit, add: (() -> Unit)?,
+    adaptive: Boolean, onToggle: (Long) -> Unit, onSelect: (Long) -> Unit,
 ) {
     val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
     val colors = MaterialTheme.colorScheme
@@ -49,7 +54,42 @@ internal fun NextAlarmPill(
     val angle by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = androidx.compose.animation.core.tween(motion.duration(190)), label = "Next alarm chevron")
     Surface(shape = RoundedCornerShape(32.dp), color = colors.primaryContainer, modifier = Modifier.fillMaxWidth()) {
         Column {
-            Surface(onClick = { if (due == null) add?.invoke() else expanded = !expanded },
+            if (adaptive && due != null) {
+                val a = due.alarm
+                val count = a.ringMissions.size
+                val local = due.at.withZoneSameInstant(a.scheduleZone(now.zone))
+                Column(Modifier.fillMaxWidth().combinedClickable(onClick = { expanded = !expanded },
+                    onLongClick = { onSelect(a.id) }, onLongClickLabel = "Select alarm")
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.Alarm, null, tint = colors.primary)
+                        Text("Next alarm", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Switch(checked = true, onCheckedChange = { onToggle(a.id) })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(clock.format(due.at), modifier = Modifier.weight(1f), maxLines = 1,
+                            style = MaterialTheme.typography.displayLarge,
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(24.sp, 72.sp, 4.sp))
+                        Horizon(Modifier.width(74.dp).height(52.dp))
+                    }
+                    AlarmNamePill(a.label.ifBlank { "Alarm" })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("$day · In " + humanUntil(now, due.at), style = MaterialTheme.typography.titleSmall)
+                            val info = listOfNotNull(
+                                if (a.snoozedUntilMillis != null) "Snoozed" else if (a.onceDay == local.toLocalDate().toEpochDay()) "Changed once" else null,
+                                when (count) { 0 -> null; 1 -> "1 mission"; else -> "$count missions" },
+                                if (a.isPreRingProtected(now)) "Protected now" else if (a.wake.unlockMissions.isNotEmpty()) "Pre-ring protection" else null,
+                                a.wake.backupMinutes.takeIf { it > 0 }?.let { "Backup +$it min" },
+                            ).joinToString(" · ")
+                            if (info.isNotEmpty()) Text(info, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Icon(Icons.Outlined.KeyboardArrowDown, if (expanded) "Collapse" else "Show alarm actions",
+                            Modifier.graphicsLayer { rotationZ = angle })
+                    }
+                }
+            } else Surface(onClick = { if (due == null) add?.invoke() else expanded = !expanded },
                 color = colors.primaryContainer, shape = RoundedCornerShape(32.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -85,9 +125,9 @@ internal fun NextAlarmPill(
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         HorizontalDivider()
-                        Text(a.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleMedium,
+                        if (!adaptive) Text(a.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(if (snoozing) "Snoozed" else if (changed) "Changed once" else null,
+                        if (!adaptive) Text(listOfNotNull(if (snoozing) "Snoozed" else if (changed) "Changed once" else null,
                             if (missions == 1) "1 mission" else "$missions missions", lock).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

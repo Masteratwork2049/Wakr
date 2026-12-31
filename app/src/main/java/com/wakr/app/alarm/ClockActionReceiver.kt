@@ -116,7 +116,8 @@ internal suspend fun finishRing(
     if (retained == null) AlarmScheduler.cancel(context, id) else AlarmScheduler.schedule(context, retained)
     if (emergency) WakeChecks.recordEmergency(context, previous, at, now)
     val check = if (!snooze && !emergency) WakeChecks.onDismissed(context, previous, at, now) else null
-    return RingActionReceipt(previous.snoozeMinutes(fallback).takeIf { snooze }, check,
+    val actualMinutes = retained?.snoozedUntilMillis?.let { ((it - now + 59_999L) / 60_000L).coerceAtLeast(1).toInt() }
+    return RingActionReceipt(actualMinutes?.takeIf { snooze }, check,
         retained?.snoozedUntilMillis?.takeIf { snooze })
 }
 

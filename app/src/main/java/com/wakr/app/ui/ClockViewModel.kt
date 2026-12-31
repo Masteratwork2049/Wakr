@@ -174,9 +174,9 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
             val visible = alarms.filterNot { it.isWakeCheckRetry }
             val pause = visible.none { it.pausedByGroup }
             if (pause && visible.any { it.enabled && !canChange(it) }) alarms
-            else alarms.map { if (it.isWakeCheckRetry) it else it.copy(pausedByGroup = pause && it.enabled) }
+            else alarms.map { if (it.isWakeCheckRetry) it else it.copy(pausedByGroup = pause && it.enabled, backupFor = if (pause) null else it.backupFor) }
         }
-        AlarmScheduler.scheduleAll(ctx, updated)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AlarmScheduler.scheduleAll(ctx, updated) }
     }
 
     internal fun changeNext(id: Long, expected: Long, wall: java.time.LocalTime, onResult: (Boolean) -> Unit) =
@@ -199,7 +199,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         val updated = store.updateAlarms { alarms -> alarms.map { alarm ->
             val next = if (alarm.id == id && canChange(alarm)) alarm.nextFire(now) else null
             if (next == null || (expected != null && next.toInstant().toEpochMilli() != expected)) alarm
-            else alarm.copy(enabled = !alarm.isOneShot, snoozedUntilMillis = null,
+            else alarm.copy(enabled = !alarm.isOneShot, backupFor = null, snoozedUntilMillis = null,
                 skippedOccurrenceMillis = next.toInstant().toEpochMilli(),
                 skippedOccurrenceDate = next.withZoneSameInstant(alarm.scheduleZone(now.zone)).toLocalDate())
         } }
@@ -208,10 +208,12 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleAlarm(id: Long) = viewModelScope.launch {
         val next = store.updateAlarms { list -> list.map {
-            if (it.id == id && canChange(it)) it.copy(ringingAt = null, missedRetries = 0, pausedByGroup = false, enabled = !it.enabled, onceDay = null, onceMinute = null, snoozedUntilMillis = null, skippedOccurrenceMillis = null, skippedOccurrenceDate = null) else it
+            if (it.id == id && canChange(it)) it.copy(backupFor = null, firstRingAt = null, ringingAt = null, missedRetries = 0, pausedByGroup = false, enabled = !it.enabled, onceDay = null, onceMinute = null, snoozedUntilMillis = null, skippedOccurrenceMillis = null, skippedOccurrenceDate = null) else it
         } }
         next.firstOrNull { it.id == id }?.let { a ->
-            if (a.enabled) AlarmScheduler.schedule(ctx, a) else AlarmScheduler.cancel(ctx, id)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (a.enabled) AlarmScheduler.schedule(ctx, a) else AlarmScheduler.cancel(ctx, id)
+            }
         }
     }
 
@@ -229,7 +231,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
                 .sortedWith(compareBy({ it.time.hour }, { it.time.minute }))
         }
         val alarm = applied ?: return@launch
-        AlarmScheduler.schedule(ctx, alarm)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AlarmScheduler.schedule(ctx, alarm) }
         onSaved(alarm)
     }
 
@@ -242,7 +244,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
                 (alarm.id in ids && canChange(alarm)).also { if (it) removed += alarm.id }
             }
         }
-        removed.forEach { AlarmScheduler.cancel(ctx, it) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { removed.forEach { AlarmScheduler.cancel(ctx, it) } }
     }
 
     /* ── World clock ────────────────────────────────────────────────────────────────────────── */

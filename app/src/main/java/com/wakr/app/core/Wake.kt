@@ -39,6 +39,8 @@ data class WakeOptions(
     val shakeToSnooze: Boolean = false,
     val silenceAfterMin: Int? = null,
     val repeatMissedCount: Int = 0,
+    /** Minutes from the original scheduled occurrence. Zero disables the separate alarm. */
+    val backupMinutes: Int = 0,
     val reRingIntervalMin: Int = 5,
     val deleteAfterDismiss: Boolean = false,
     val lockBeforeRingMin: Int = 0,

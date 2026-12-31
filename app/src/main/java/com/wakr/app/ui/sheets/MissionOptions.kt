@@ -42,13 +42,7 @@ internal val MissionDraftSaver = Saver<List<AlarmMission>, String>(
 internal fun MissionOptions(
     wake: WakeOptions, missions: List<AlarmMission>,
     onWake: (WakeOptions) -> Unit, onMissions: (List<AlarmMission>) -> Unit,
-    soundRows: (@Composable () -> Unit)? = null,
-    scheduleRows: (@Composable () -> Unit)? = null,
 ) {
-    WakeRoutineSection(wake, missions, onWake, onMissions)
-    Spacer(Modifier.height(12.dp))
-    DifficultyOptions(wake, onWake)
-    Spacer(Modifier.height(12.dp))
     MissionListSection("Wake-up missions", missions, onMissions)
     if (missions.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
@@ -68,8 +62,7 @@ internal fun MissionOptions(
                 Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         }
     }
-    Spacer(Modifier.height(12.dp))
-    WakeBehaviorOptions(wake, onWake, soundRows, scheduleRows)
+
 }
 
 @Composable
@@ -257,12 +250,7 @@ private fun typingDifficultyLabel(difficulty: MissionDifficulty): String =
     "${difficulty.name.lowercase().replaceFirstChar(Char::uppercase)} · ${difficulty.typingWordCount} words"
 
 @Composable
-private fun WakeBehaviorOptions(
-    wake: WakeOptions,
-    save: (WakeOptions) -> Unit,
-    soundRows: (@Composable () -> Unit)?,
-    scheduleRows: (@Composable () -> Unit)?,
-) {
+internal fun AdvancedSoundOptions(wake: WakeOptions, save: (WakeOptions) -> Unit) {
     val context = LocalContext.current
     val audio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -288,7 +276,7 @@ private fun WakeBehaviorOptions(
         AlarmSoundMode.LOCAL_MUSIC -> "Random from my music"
     }
     AlarmEditorSection("Sound and vibration", "$soundSummary · ${wake.volumePercent}%", Icons.Outlined.VolumeUp) {
-        soundRows?.invoke()
+
         if (wake.maxMutes != 0) {
             NumberChoice("Mute duration", wake.muteDurationSec, MUTE_DURATIONS_SECONDS,
                 { if (it == 0) "Off" else "$it seconds" }) { save(wake.copy(muteDurationSec = it)) }
@@ -333,8 +321,14 @@ private fun WakeBehaviorOptions(
         }
         AlarmOptionSwitchRow("Voice and screen light", Icons.Outlined.RecordVoiceOver, wake.voiceAnnounceEnabled) { save(wake.copy(voiceAnnounceEnabled = it)) }
     }
-    Spacer(Modifier.height(12.dp))
-    AlarmEditorSection("Snooze", snoozeLimitLabel(wake.maxSnoozes), Icons.Outlined.Snooze) {
+}
+
+@Composable
+internal fun SnoozeOptions(wake: WakeOptions, save: (WakeOptions) -> Unit) {
+    val summary = if (wake.maxSnoozes == 0) "Off" else
+        (wake.maxSnoozes?.let { if (it == 1) "Once" else "$it times" } ?: "Unlimited") +
+            " · " + (wake.snoozeDurationMin?.let { "$it min" } ?: "App default")
+    AlarmEditorSection("Snooze", summary, Icons.Outlined.Snooze) {
         // -1 is the picker value for an unlimited count; storage uses null.
         NumberChoice("Snooze limit", wake.maxSnoozes ?: -1, (0..10).toList() + -1,
             { snoozeLimitLabel(it.takeUnless { count -> count == -1 }) }) { selected ->
@@ -350,11 +344,7 @@ private fun WakeBehaviorOptions(
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
-    val scheduleSummary = wake.timeZoneId ?: "Device time zone"
-    AlarmEditorSection("Scheduling and protection", scheduleSummary, Icons.Outlined.Tune) {
-        scheduleRows?.invoke()
-    }
+
 }
 
 private fun snoozeLimitLabel(limit: Int?): String = when (limit) {
@@ -371,7 +361,7 @@ private fun preRingLockLabel(minutes: Int): String = when {
 }
 
 @Composable
-private fun DifficultyOptions(wake: WakeOptions, save: (WakeOptions) -> Unit) {
+internal fun ProtectionOptions(wake: WakeOptions, save: (WakeOptions) -> Unit) {
     val checks = wake.stillAwakeChecksCount
     val protection = listOfNotNull(
         preRingLockLabel(wake.lockBeforeRingMin.takeIf { it > 0 } ?: DEFAULT_PRE_RING_LOCK_MINUTES).takeIf { wake.unlockMissions.isNotEmpty() }?.let { "$it pre-ring lock" },
@@ -381,7 +371,7 @@ private fun DifficultyOptions(wake: WakeOptions, save: (WakeOptions) -> Unit) {
             else -> "$checks awake checks"
         },
     ).joinToString(" · ").ifEmpty { "Ring duration and protection" }
-    AlarmEditorSection("Difficulty", protection, Icons.Outlined.Tune) {
+    AlarmEditorSection("Protection", protection, Icons.Outlined.LockClock) {
         NumberChoice("Silence after", wake.silenceAfterMin ?: -1, (-1..60).toList(),
             { if (it < 0) "App default" else if (it == 0) "Never" else "$it min" }) {
             save(wake.copy(silenceAfterMin = it.takeIf { minutes -> minutes >= 0 }))
@@ -402,6 +392,17 @@ private fun DifficultyOptions(wake: WakeOptions, save: (WakeOptions) -> Unit) {
         AlarmOptionSwitchRow("Reboot recovery", Icons.Outlined.RestartAlt, wake.rebootRecovery) {
             save(wake.copy(rebootRecovery = it))
         }
+        AlarmOptionSwitchRow("Emergency stop", Icons.Outlined.MedicalServices, wake.emergencyStopEnabled) {
+            save(wake.copy(emergencyStopEnabled = it))
+        }
+    }
+}
+
+@Composable
+internal fun WakeCheckOptions(wake: WakeOptions, save: (WakeOptions) -> Unit) {
+    val checks = wake.stillAwakeChecksCount
+    val summary = if (checks == 0) "Off" else "$checks · ${wake.stillAwakeDelayMin} min after dismissal"
+    AlarmEditorSection("Wake check", summary, Icons.Outlined.NotificationsNone) {
         NumberChoice("Still-awake checks", checks, (0..3).toList(), { if (it == 0) "Off" else it.toString() },
             custom = CustomNumber("Number of checks (4 or more)", 4..Int.MAX_VALUE)) {
             save(wake.copy(stillAwakeChecksCount = it))

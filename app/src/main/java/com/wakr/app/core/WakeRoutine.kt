@@ -12,6 +12,7 @@ internal enum class WakeRoutine(val title: String, val snoozes: Int, val checks:
     fun profile(): RoutineProfile = RoutineProfile(
         title, WakeOptions(maxSnoozes = snoozes, stillAwakeChecksCount = checks, lockBeforeRingMin = lock,
             emergencyStopEnabled = true, fadeInSeconds = if (lock == 0) 30 else 0,
+            backupMinutes = if (this == CRITICAL) 10 else 0,
             repeatMissedCount = if (this == CRITICAL) 1 else 0, reRingIntervalMin = 5,
             unlockMissions = if (lock == 0) emptyList() else listOf(AlarmMission(1, MissionType.MATH))),
         tasks.mapIndexed { index, type -> AlarmMission(index + 1L, type,
@@ -25,7 +26,7 @@ internal data class RoutineProfile(val name: String, val wake: WakeOptions, val 
         maxSnoozes = wake.maxSnoozes, stillAwakeChecksCount = wake.stillAwakeChecksCount,
         stillAwakeDelayMin = wake.stillAwakeDelayMin, lockBeforeRingMin = wake.lockBeforeRingMin,
         unlockMissions = wake.unlockMissions, fadeInSeconds = wake.fadeInSeconds,
-        emergencyStopEnabled = true, repeatMissedCount = wake.repeatMissedCount,
+        emergencyStopEnabled = true, backupMinutes = wake.backupMinutes, repeatMissedCount = wake.repeatMissedCount,
         reRingIntervalMin = wake.reRingIntervalMin, missionMode = wake.missionMode,
         harderAfterSnooze = wake.harderAfterSnooze,
     )

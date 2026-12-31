@@ -136,272 +136,6 @@ private val TickerViewportHeight = 184.dp
 private val TickerHighlightHeight = 58.dp
 private val TickerFrameShape = RoundedCornerShape(26.dp)
 
-/** Shared Material-card presentation used by both the create and edit alarm sheets. */
-@Composable
-fun AlarmPickerSheetContent(
-    title: String,
-    hour: Int,
-    minute: Int,
-    is24Hour: Boolean,
-    pm: Boolean,
-    editingHour: Boolean,
-    label: String,
-    days: Set<DayOfWeek>,
-    weekOrder: List<DayOfWeek>,
-    vibrate: Boolean,
-    soundLabel: String,
-    showDelete: Boolean,
-    onHourChange: (Int) -> Unit,
-    onMinuteChange: (Int) -> Unit,
-    onPmChange: (Boolean) -> Unit,
-    onEditingHourChange: (Boolean) -> Unit,
-    onLabelChange: (String) -> Unit,
-    onToggleDay: (DayOfWeek) -> Unit,
-    onVibrateChange: (Boolean) -> Unit,
-    onSoundClick: () -> Unit,
-    onCancel: () -> Unit,
-    onSave: (Boolean) -> Unit,
-    wake: com.wakr.app.core.WakeOptions,
-    setWake: (com.wakr.app.core.WakeOptions) -> Unit,
-    setDays: (Set<DayOfWeek>) -> Unit,
-    onDelete: () -> Unit,
-    onPreview: (() -> Unit)? = null,
-    modal: Boolean = false,
-    initialRelative: Boolean = false,
-    fullscreen: Boolean = false,
-    creating: Boolean = false,
-    onSkip: (() -> Unit)? = null,
-    missions: List<com.wakr.app.core.AlarmMission> = emptyList(),
-    onMissions: (List<com.wakr.app.core.AlarmMission>) -> Unit = {},
-) {
-    val locale = LocalConfiguration.current.locales[0]
-    val density = LocalDensity.current
-    // Material's modal content insets already include the animated IME. Subtract that
-    // same inset from the body cap so the sheet keeps a visible top margin instead of
-    // growing to screen height. The drag handle in New/Edit Alarm is exactly 32dp.
-    val bottomInset = with(density) {
-        maxOf(WindowInsets.ime.getBottom(this), WindowInsets.navigationBars.getBottom(this)).toDp()
-    }
-    val maxBodyHeight = (LocalConfiguration.current.screenHeightDp.dp * .82f - bottomInset - 32.dp)
-        .coerceAtLeast(96.dp)
-    Column(
-        modifier = Modifier
-            .then(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().clip(AlarmSheetShape))
-            .then(when {
-                fullscreen -> Modifier.padding(horizontal = 16.dp)
-                modal -> Modifier.heightIn(max = maxBodyHeight).padding(horizontal = 22.dp, vertical = 10.dp)
-                else -> Modifier.imePadding().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp)
-            }),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (fullscreen) {
-            var confirmDelete by rememberSaveable { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-                Text(title, Modifier.weight(1f).padding(end = 6.dp), style = MaterialTheme.typography.titleLargeEmphasized)
-                if (onPreview != null) IconButton(onClick = onPreview) {
-                    Icon(Icons.Outlined.PlayCircleOutline, "Preview alarm")
-                }
-                if (showDelete) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Delete alarm") }
-                SheetHeaderButton("Save", primary = true, onClick = { onSave(false) }, icon = Icons.Rounded.Check)
-            }
-            if (confirmDelete) AlertDialog(
-                onDismissRequest = { confirmDelete = false }, title = { Text("Delete alarm?") },
-                confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
-                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-            )
-        } else {
-        Spacer(Modifier.height(4.dp))
-
-        val compactHeader = LocalConfiguration.current.screenWidthDp < 360 || density.fontScale > 1.1f
-        val heading: @Composable () -> Unit = {
-            Text(title, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
-        }
-        if (compactHeader) heading()
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            SheetHeaderButton(
-                text = "Cancel",
-                primary = false,
-                onClick = onCancel,
-            )
-            if (!compactHeader) Text(
-                title,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                maxLines = 2,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            SheetHeaderButton(
-                text = "Save",
-                primary = true,
-                onClick = { onSave(false) },
-                icon = Icons.Rounded.Check,
-            )
-        }
-
-        }
-
-        CompositionLocalProvider(LocalBringIntoViewSpec provides AlarmNameBringIntoViewSpec) {
-        val bodyScroll = rememberScrollState()
-        Column(Modifier.weight(1f, fill = false)
-            .persistentScrollEdges(bodyScroll),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(8.dp))
-
-        val nameAndDuplicate: @Composable () -> Unit = {
-            AlarmNameCard(label = label, onLabelChange = onLabelChange, clearDefault = creating || title == "New Alarm")
-            if (showDelete) {
-                Spacer(Modifier.height(8.dp))
-                SheetHeaderButton("Duplicate alarm", primary = false, onClick = { onSave(true) },
-                    icon = Icons.Outlined.ContentCopy, modifier = Modifier.fillMaxWidth(),
-                    arrangement = Arrangement.Start)
-            }
-        }
-        if (fullscreen) {
-            nameAndDuplicate()
-            Spacer(Modifier.height(16.dp))
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(TickerFrameShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = .055f))
-                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .075f), TickerFrameShape)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AlarmWheel(
-                    modifier = Modifier.weight(1f),
-                    values = if (is24Hour) (0..23).toList() else (1..12).toList(),
-                    selected = if (is24Hour) hour else hour12(hour),
-                    inputLabel = "Hour",
-                    format = { "%02d".format(it) },
-                    onSelected = {
-                        if (is24Hour) onHourChange(it) else {
-                            val next = if (pm) {
-                                if (it == 12) 12 else it + 12
-                            } else {
-                                if (it == 12) 0 else it
-                            }
-                            onHourChange(next)
-                        }
-                        onEditingHourChange(true)
-                    },
-                )
-                AlarmWheel(
-                    modifier = Modifier.weight(1f),
-                    values = (0..59).toList(),
-                    selected = minute,
-                    inputLabel = "Minute",
-                    format = { "%02d".format(it) },
-                    onSelected = {
-                        onMinuteChange(it)
-                        onEditingHourChange(false)
-                    },
-                )
-            }
-        }
-
-        if (!is24Hour) {
-            Spacer(Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                MeridiemTextButton("AM", selected = !pm, onClick = { onPmChange(false); onEditingHourChange(true) })
-                Spacer(Modifier.width(8.dp))
-                MeridiemTextButton("PM", selected = pm, onClick = { onPmChange(true); onEditingHourChange(true) })
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            weekOrder.forEach { day ->
-                DayChip(
-                    label = day.getDisplayName(DayTextStyle.NARROW, locale),
-                    selected = day in days,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onToggleDay(day) },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        val effectiveHour = if (is24Hour) hour else hour % 12 + if (pm) 12 else 0
-        val setTime: (java.time.LocalTime) -> Unit = {
-            onHourChange(it.hour)
-            onMinuteChange(it.minute)
-            onPmChange(it.hour >= 12)
-        }
-        if (fullscreen) {
-            Surface(Modifier.fillMaxWidth(), shape = AlarmCardShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column {
-                    AlarmSchedulingOptions(wake, days.isEmpty(), !creating, effectiveHour, minute, initialRelative,
-                        setTime, setWake, setDays, part = AlarmSchedulePart.BASICS)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            MissionOptions(wake, missions, setWake, onMissions,
-                soundRows = {
-                    AlarmOptionRow("Sound", Icons.Outlined.MusicNote, soundLabel, onClick = onSoundClick)
-                    AlarmOptionSwitchRow("Vibration", Icons.Outlined.Vibration, vibrate, onVibrateChange)
-                },
-                scheduleRows = {
-                    AlarmSchedulingOptions(wake, days.isEmpty(), true, effectiveHour, minute, false,
-                        setTime, setWake, setDays, part = AlarmSchedulePart.SCHEDULE)
-                    if (onSkip != null) AlarmOptionRow("Skip next occurrence", Icons.Outlined.SkipNext, onClick = onSkip)
-                },
-            )
-            Spacer(Modifier.height(16.dp))
-        } else {
-            nameAndDuplicate()
-            Spacer(Modifier.height(8.dp))
-            AlarmOptionsCard(soundLabel, vibrate, onSoundClick, onVibrateChange) {
-                AlarmOptionDivider()
-                AlarmSchedulingOptions(wake, days.isEmpty(), showDelete, effectiveHour, minute, initialRelative,
-                    setTime, setWake, setDays)
-                MissionOptions(wake, missions, setWake, onMissions)
-                if (onSkip != null) AlarmOptionRow("Skip next occurrence", Icons.Outlined.SkipNext, onClick = onSkip)
-            }
-            if (showDelete) {
-                Spacer(Modifier.height(8.dp))
-                DeleteAlarmCard(onDelete = onDelete)
-            }
-        }
-
-        Spacer(Modifier.height(2.dp))
-        }
-        }
-    }
-}
-
-/** Keep the focused name visible with the smallest internal scroll; the header stays pinned. */
-private object AlarmNameBringIntoViewSpec : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
-        offset < 0f -> offset
-        offset + size > containerSize -> offset + size - containerSize
-        else -> 0f
-    }
-}
-
 @Composable
 internal fun AlarmWheel(
     modifier: Modifier,
@@ -624,23 +358,22 @@ private fun AlarmWheelNumberDialog(
 
 private fun Int.floorMod(mod: Int): Int = ((this % mod) + mod) % mod
 
-private fun hour12(hour: Int): Int = (hour % 12).let { if (it == 0) 12 else it }
-
 @Composable
-private fun DayChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun DayChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
     val shapeRadius by animateDpAsState(
-        targetValue = if (selected) 13.dp else 20.dp,
-        animationSpec = spring(dampingRatio = .78f, stiffness = 520f),
+        targetValue = if (selected) 19.dp else 24.dp,
+        animationSpec = tween(motion.duration(180)),
         label = "dayChipRadius",
     )
     val fill by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = tween(180),
+        animationSpec = tween(motion.duration(180)),
         label = "dayChipFill",
     )
     val textColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(160),
+        animationSpec = tween(motion.duration(160)),
         label = "dayChipText",
     )
 
@@ -657,123 +390,6 @@ private fun DayChip(label: String, selected: Boolean, modifier: Modifier, onClic
             style = MaterialTheme.typography.labelLargeEmphasized,
             color = textColor,
         )
-    }
-}
-
-@Composable
-private fun MeridiemTextButton(text: String, selected: Boolean, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-        modifier = Modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLargeEmphasized,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun AlarmNameCard(label: String, onLabelChange: (String) -> Unit, clearDefault: Boolean) {
-    var defaultUntouched by remember { mutableStateOf(clearDefault && label == "Alarm") }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AlarmCardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .25f), AlarmCardShape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.Label,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Name",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                androidx.compose.foundation.text.BasicTextField(
-                    value = label,
-                    onValueChange = { defaultUntouched = false; onLabelChange(it) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused && defaultUntouched) {
-                                defaultUntouched = false
-                                onLabelChange("")
-                            }
-                        },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AlarmOptionsCard(
-    soundLabel: String,
-    vibrate: Boolean,
-    onSoundClick: () -> Unit,
-    onVibrateChange: (Boolean) -> Unit,
-    scheduling: @Composable () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AlarmCardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .25f), AlarmCardShape),
-    ) {
-        AlarmOptionRow("Sound", Icons.Outlined.MusicNote, soundLabel, onClick = onSoundClick)
-        AlarmOptionDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)
-                .height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OptionIconBubble(Icons.Outlined.Vibration)
-            Spacer(Modifier.width(12.dp))
-            Text("Vibration", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.weight(1f))
-            Switch(
-                checked = vibrate,
-                onCheckedChange = onVibrateChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ),
-            )
-        }
-        scheduling()
     }
 }
 
@@ -845,7 +461,8 @@ internal fun AlarmEditorSection(
     val bringIntoView = remember { BringIntoViewRequester() }
     var sectionSize by remember { mutableStateOf(IntSize.Zero) }
     val leadingHeight = with(LocalDensity.current) { 196.dp.toPx() }
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "sectionChevron")
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = tween(motion.duration(180)), label = "sectionChevron")
     val colors = MaterialTheme.colorScheme
     SideEffect { visibility.targetState = expanded }
     LaunchedEffect(expanded, leadingHeight) {
@@ -876,8 +493,8 @@ internal fun AlarmEditorSection(
             // Expand from the header. Avoid a second alpha layer over the whole editor group.
             AnimatedVisibility(
                 visibleState = visibility,
-                enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(220)),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(180)),
+                enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(motion.duration(220))),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(motion.duration(180))),
             ) {
                 Column {
                     AlarmOptionDivider()
@@ -898,24 +515,6 @@ private fun OptionIconBubble(icon: androidx.compose.ui.graphics.vector.ImageVect
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun DeleteAlarmCard(onDelete: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(58.dp)
-            .clip(AlarmCardShape)
-            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .70f))
-            .elasticClickable(onClick = onDelete)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.Delete, contentDescription = "Delete alarm", tint = MaterialTheme.colorScheme.onErrorContainer)
-        Spacer(Modifier.width(12.dp))
-        Text("Delete Alarm", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onErrorContainer)
     }
 }
 

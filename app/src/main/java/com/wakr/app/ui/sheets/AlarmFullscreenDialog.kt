@@ -34,9 +34,11 @@ import kotlinx.coroutines.launch
 internal fun AlarmFullscreenDialog(
     onClose: () -> Unit,
     slideVertically: Boolean = false,
+    onNavigateUp: (() -> Unit)? = null,
     content: @Composable ((() -> Unit) -> Unit) -> Unit,
 ) {
-    val motion = slideVertically && ValueAnimator.areAnimatorsEnabled()
+    val profile = com.wakr.app.ui.theme.LocalWakrMotion.current
+    val motion = slideVertically && ValueAnimator.areAnimatorsEnabled() && profile != com.wakr.app.data.WakrMotion.REDUCED
     val offset = remember { Animatable(if (motion) 1f else 0f) }
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
@@ -44,14 +46,14 @@ internal fun AlarmFullscreenDialog(
         if (closing) return
         closing = true
         if (!motion) action() else scope.launch {
-            offset.animateTo(1f, tween(220, easing = FastOutLinearInEasing))
+            offset.animateTo(1f, tween(profile.duration(205), easing = FastOutLinearInEasing))
             action()
         }
     }
     LaunchedEffect(motion, closing) {
-        if (motion && !closing) offset.animateTo(0f, tween(280, easing = LinearOutSlowInEasing))
+        if (motion && !closing) offset.animateTo(0f, tween(profile.duration(245), easing = LinearOutSlowInEasing))
     }
-    Dialog(onDismissRequest = { closeAfter(onClose) }, properties = DialogProperties(
+    Dialog(onDismissRequest = { if (onNavigateUp != null) onNavigateUp() else closeAfter(onClose) }, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false,
     )) {
         val view = LocalView.current
@@ -70,7 +72,14 @@ internal fun AlarmFullscreenDialog(
             }
         }
         Surface(
-            Modifier.fillMaxSize().graphicsLayer { translationY = size.height * offset.value },
+            Modifier.fillMaxSize().graphicsLayer {
+                val progress = offset.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, .58f)
+                scaleX = 1f - .12f * progress
+                scaleY = 1f - .12f * progress
+                translationY = size.height * .08f * progress
+                alpha = 1f - progress
+            },
             color = MaterialTheme.colorScheme.surface,
         ) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {

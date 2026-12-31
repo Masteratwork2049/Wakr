@@ -44,7 +44,7 @@ internal fun WakeOptions.forAlarmSave(days: Set<java.time.DayOfWeek>, time: Loca
         pausedUntilEpochDay = pausedUntilEpochDay.takeIf { days.isNotEmpty() }, deleteAfterDismiss = deleteAfterDismiss && days.isEmpty())
 }
 
-internal enum class AlarmSchedulePart { ALL, BASICS, SCHEDULE }
+internal enum class AlarmSchedulePart { ALL, RELATIVE }
 
 @Composable
 internal fun AlarmSchedulingOptions(
@@ -55,11 +55,11 @@ internal fun AlarmSchedulingOptions(
 ) {
     var dialog by rememberSaveable { mutableStateOf(if (initialRelative) "Alarm in…" else "") }
     val zone = wake.timeZoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-    if (part != AlarmSchedulePart.SCHEDULE) {
+    if (part == AlarmSchedulePart.RELATIVE) {
         if (!editing) {
             AlarmOptionRow("Alarm in…", Icons.Outlined.Schedule) { dialog = "Alarm in…" }
-            AlarmOptionDivider()
         }
+    } else {
         AlarmOptionRow("Repeat", Icons.Outlined.Repeat, if (once) "Once" else "Selected days") { dialog = "Repeat" }
         if (once) {
             AlarmOptionDivider()
@@ -67,12 +67,6 @@ internal fun AlarmSchedulingOptions(
                 setWake(wake.copy(deleteAfterDismiss = it))
             }
         }
-        AlarmOptionDivider()
-        AlarmOptionSwitchRow("Emergency stop", Icons.Outlined.MedicalServices, wake.emergencyStopEnabled) {
-            setWake(wake.copy(emergencyStopEnabled = it))
-        }
-    }
-    if (part != AlarmSchedulePart.BASICS) {
         if (once) {
             AlarmOptionRow("Schedule alarm", Icons.Outlined.CalendarMonth, wake.scheduledDateEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: "Next occurrence") { dialog = "Schedule alarm" }
         } else AlarmOptionRow("Pause until", Icons.Outlined.CalendarMonth, wake.pausedUntilEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: "Off") { dialog = "Pause until" }

@@ -268,7 +268,7 @@ fun SettingsScreen(
                 SettingsNavigateRow(
                     icon = Icons.Outlined.Schedule,
                     title = "Alarm layout",
-                    subtitle = if (settings.alarms.listLayout) "List" else "Grid",
+                    subtitle = settings.alarms.layout.label,
                     onClick = { picker = SettingsPicker.ALARM_LAYOUT },
                 )
                 SettingsDivider()
@@ -426,12 +426,12 @@ fun SettingsScreen(
             )
             SettingsPicker.ALARM_LAYOUT -> ChoicePickerDialog(
                 title = "Alarm layout",
-                value = settings.alarms.listLayout,
-                options = listOf(false, true),
-                label = { if (it) "List" else "Grid" },
+                value = settings.alarms.layout,
+                options = com.wakr.app.data.AlarmLayout.entries,
+                label = { it.label },
                 onDismiss = { picker = null },
                 onSelect = { value ->
-                    onChange { it.copy(alarms = it.alarms.copy(listLayout = value)) }
+                    onChange { it.copy(alarms = it.alarms.copy(layout = value)) }
                     picker = null
                 },
             )

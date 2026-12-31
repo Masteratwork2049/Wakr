@@ -19,6 +19,8 @@ data class ClockSettings(
     val hasCompletedInitialSetup: Boolean = false,
 )
 
+enum class AlarmLayout(val label: String) { GRID("Grid"), LIST("List"), ADAPTIVE("Adaptive") }
+
 data class AlarmSettings(
     /** How long a ringing alarm keeps ringing before it gives up. */
     /** Minutes a ringing alarm keeps going before it gives up. **0 means never.** */
@@ -26,7 +28,7 @@ data class AlarmSettings(
     val snoozeMinutes: Int = 10,
     val cards24Hour: Boolean = false,
     val weekStart: WeekStart = WeekStart.SYSTEM,
-    val listLayout: Boolean = false,
+    val layout: AlarmLayout = AlarmLayout.GRID,
     val defaultMissedAlarmRepeats: Int = 0,
 )
 

@@ -77,8 +77,8 @@ internal object UpcomingAlarm {
         } else {
             val updated = store.updateAlarms { list -> list.map { alarm ->
                 if (alarm.id != id || alarm.isPreRingProtected() || !matches(alarm,at) || at <= System.currentTimeMillis()) alarm
-                else if (alarm.isOneShot) alarm.copy(enabled=false,snoozedUntilMillis=null,skippedOccurrenceMillis=at)
-                else alarm.copy(skippedOccurrenceMillis=at,skippedOccurrenceDate=Instant.ofEpochMilli(at).atZone(alarm.scheduleZone(ZoneId.systemDefault())).toLocalDate(),snoozedUntilMillis=null)
+                else if (alarm.isOneShot) alarm.copy(backupFor=null,enabled=false,snoozedUntilMillis=null,skippedOccurrenceMillis=at)
+                else alarm.copy(backupFor=null,skippedOccurrenceMillis=at,skippedOccurrenceDate=Instant.ofEpochMilli(at).atZone(alarm.scheduleZone(ZoneId.systemDefault())).toLocalDate(),snoozedUntilMillis=null)
             } }
             hide(context,id)
             updated.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(context,it) }
