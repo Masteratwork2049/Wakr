@@ -45,4 +45,45 @@ class ClockHandMotionTest {
         val motion = ClockHandMotion(sydney).retarget(sanFrancisco, now, duration = 0)
         sameAngles(clockAngles(now, sanFrancisco), motion.anglesAt(now))
     }
+
+    @Test fun quarterHourGlidesAcrossTwelveThenFollowsTheClock() {
+        val time = Instant.parse("2026-12-31T23:59:59.950Z").toEpochMilli()
+        val utc = ZoneId.of("UTC")
+        val origin = ClockHandMotion(utc)
+        val forward = origin.retarget(utc, time, 170L, 1)
+        sameAngles(origin.anglesAt(time), forward.anglesAt(time))
+        val mid = forward.anglesAt(time + 70)
+        assertTrue(shortestClockDelta(mid.second, origin.anglesAt(time + 70).second) in 1f..89.99f)
+        sameAngles(clockAngles(time + 900_170, utc), forward.anglesAt(time + 170))
+        sameAngles(clockAngles(time + 901_000, utc), forward.anglesAt(time + 1000))
+    }
+
+    @Test fun interruptedDragAndCloseReturnContinuouslyToNow() {
+        val city = ZoneId.of("Asia/Kolkata")
+        var motion = ClockHandMotion(city)
+        var time = now
+        for (step in listOf(1, 2, 5, 6, 4, -20, -96, 96, 0)) {
+            time += 16L
+            val displayed = motion.anglesAt(time)
+            motion = motion.retarget(city, time, 170L, step)
+            sameAngles(displayed, motion.anglesAt(time))
+            assertTrue(kotlin.math.abs(motion.minuteCorrection) <= 360f)
+        }
+        sameAngles(clockAngles(time + 170L, city), motion.anglesAt(time + 170L))
+    }
+
+    @Test fun reversePreviewRespectsDirectionAndReducedMotion() {
+        val from = ClockHandMotion(sydney)
+        val reverse = from.retarget(sydney, now, 170L, -2)
+        assertEquals(180f, reverse.minuteCorrection, .001f)
+        val snap = reverse.retarget(sanFrancisco, now + 50, 0L, 3)
+        sameAngles(clockAngles(now + 50 + 2_700_000L, sanFrancisco), snap.anglesAt(now + 50))
+    }
+
+    @Test fun previewUsesTheOffsetAtTheDestinationAcrossDst() {
+        val before = Instant.parse("2026-03-08T09:55:00Z").toEpochMilli()
+        val city = sanFrancisco
+        val motion = ClockHandMotion(city).retarget(city, before, 170L, 1)
+        sameAngles(clockAngles(before + 900_170L, city), motion.anglesAt(before + 170L))
+    }
 }

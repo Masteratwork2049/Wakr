@@ -6,6 +6,7 @@ import com.wakr.app.ui.controlLens
 import com.wakr.app.ui.controlSource
 import com.wakr.app.data.GlassPart
 import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.switchAction
 import com.wakr.app.ui.WakrSwitch
 import com.wakr.app.ui.WakrIconButton
 import com.wakr.app.ui.WakrRadio
@@ -909,7 +910,7 @@ private fun SettingsSwitchRow(
             .fillMaxWidth()
             .expandedSettingsTile()
             .clip(RoundedCornerShape(20.dp))
-            .elasticClickable(onClick = { onCheckedChange(!checked) })
+            .switchAction(checked, onCheckedChange)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -927,7 +928,7 @@ private fun SettingsSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        WakrSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        WakrSwitch(checked = checked, onCheckedChange = onCheckedChange, rowHandlesTap = true)
     }
 }
 

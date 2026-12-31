@@ -197,11 +197,10 @@ internal fun WakrChip(
 ) {
     if (fullGlass(GlassPart.CONTROLS)) {
         val c = MaterialTheme.colorScheme
-        FilterChip(selected, onClick, label, modifier = modifier.liquid(GlassPart.CONTROLS,
-            CircleShape, if (selected) c.secondaryContainer else c.surfaceContainer, bright = selected),
+        FilterChip(selected, onClick, label, modifier = modifier.selectionLens(selected),
             shape = CircleShape, border = null, colors = FilterChipDefaults.filterChipColors(
                 containerColor = Color.Transparent, selectedContainerColor = Color.Transparent,
-                labelColor = c.onSurface, selectedLabelColor = c.onSecondaryContainer))
+                labelColor = c.onSurface, selectedLabelColor = c.onPrimary))
         return
     }
     val shape = FilterChipDefaults.shape

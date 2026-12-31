@@ -102,24 +102,27 @@ internal fun MagnifyingDock(
         val rim = remember { Highlight(width = .8.dp, alpha = .85f) }
         Box(Modifier.size(64.dp).offset {
             IntOffset((if (rtl) -centerX else centerX).roundToInt(), 0)
-        }.graphicsLayer {
-            val lift = progress.value.coerceIn(0f, 1f)
-            alpha = lift
-            scaleX = .8f + .32f * lift
-            scaleY = scaleX
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
-            shape = CircleShape
-            shadowElevation = 7.dp.toPx() * lift
         }.drawBackdrop(
             backdrop = recorded,
             shape = { CircleShape },
+            // Backdrop needs the lift transform to undo the scaled top-left offset
+            // before magnifying the icon around its visual centre.
+            layerBlock = {
+                val lift = progress.value.coerceIn(0f, 1f)
+                alpha = lift
+                scaleX = .8f + .32f * lift
+                scaleY = scaleX
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                shape = CircleShape
+                shadowElevation = 7.dp.toPx() * lift
+            },
             effects = {
                 if (Build.VERSION.SDK_INT >= 33) lens(10.dp.toPx(), 14.dp.toPx(),
                     depthEffect = true, chromaticAberration = true)
             },
             highlight = { rim }, shadow = null,
             onDrawBackdrop = { sample ->
-                val zoom = 1f + .23f * progress.value.coerceIn(0f, 1f)
+                val zoom = 1f + .38f * progress.value.coerceIn(0f, 1f)
                 withTransform({ scale(zoom, zoom) }, sample)
             },
         ))

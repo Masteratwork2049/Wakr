@@ -45,6 +45,7 @@ import com.wakr.app.data.ThemeSettings
  *
  * First Light is the initial scheme. Wallpaper and saved palettes remain selectable.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ClockTheme(
     settings: ThemeSettings = ThemeSettings(),
@@ -113,6 +114,10 @@ fun ClockTheme(
         LocalTonalElevationEnabled provides !amoled,
         androidx.compose.material3.LocalContentColor provides scheme.onSurface,
         com.wakr.app.ui.LocalGlass provides settings.glass,
+        // Glass controls provide their own contact animation, including in dialogs.
+        androidx.compose.material3.LocalRippleConfiguration provides
+            if (settings.glass.applies(com.wakr.app.data.GlassPart.CONTROLS)) null
+            else androidx.compose.material3.LocalRippleConfiguration.current,
         LocalOriginalGlow provides (!settings.dynamicColor && settings.style == com.wakr.app.data.WakrStyle.MONOCHROME),
         LocalWakrMotion provides if (android.animation.ValueAnimator.areAnimatorsEnabled()) settings.motion
             else com.wakr.app.data.WakrMotion.REDUCED,

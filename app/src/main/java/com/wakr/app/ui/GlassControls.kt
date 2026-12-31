@@ -20,7 +20,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -35,7 +34,6 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.wakr.app.data.GlassPart
 import com.wakr.app.data.WakrMotion
-import com.wakr.app.ui.theme.LocalOriginalGlow
 import com.wakr.app.ui.theme.LocalWakrMotion
 
 internal val LocalGlassWindow = compositionLocalOf<android.view.View?> { null }
@@ -51,21 +49,27 @@ internal fun controlSource(separateWindow: Boolean = false): Backdrop {
     val source = LocalGlassSource.current
     if (source != null && !separateWindow && LocalGlassWindow.current === LocalView.current) return source
     val scheme = MaterialTheme.colorScheme
-    val base = scheme.surfaceContainer
-    val accent = scheme.primary
-    val edge = scheme.onSurface
-    val strength = LocalGlass.current.tint * .0025f
+    // A retained window-local recording must observe the live palette at draw time.
+    val base by rememberUpdatedState(scheme.surfaceContainer)
+    val edge by rememberUpdatedState(scheme.onSurface)
+    val accent by rememberUpdatedState(scheme.primary.copy(alpha = LocalGlass.current.tint * .0025f))
     return rememberCanvasBackdrop {
         drawRect(base)
         drawRect(Brush.linearGradient(
             0f to edge.copy(alpha = .11f), .32f to Color.Transparent,
-            .68f to accent.copy(alpha = strength), 1f to Color.Transparent,
+            .68f to accent, 1f to Color.Transparent,
             end = Offset(size.width, size.height)))
     }
 }
 
-// Touch coordinates are read only during drawing. Native clickable, long-press and
-// slider handlers retain ownership of the gesture, haptics and accessibility.
+// The rim, refraction and selection tint share the same shape and transform.
+@Composable
+internal fun Modifier.selectionLens(selected: Boolean, shape: Shape = CircleShape): Modifier {
+    val amount = animateFloatAsState(if (selected) 1f else 0f,
+        tween(LocalWakrMotion.current.duration(165)), label = "Glass selection")
+    return controlLens(controlSource(), shape, MaterialTheme.colorScheme.primary, selection = amount)
+}
+
 @Composable
 internal fun Modifier.controlLens(
     source: Backdrop,
@@ -76,27 +80,35 @@ internal fun Modifier.controlLens(
     thumb: Boolean = false,
     held: Boolean = false,
     interactive: Boolean = true,
+    selection: State<Float>? = null,
 ): Modifier {
     val settings = LocalGlass.current
     val reduced = LocalWakrMotion.current == WakrMotion.REDUCED
     val frost = settings.frost * .01f
     val tint = settings.tint * .01f
-    val scheme = MaterialTheme.colorScheme
-    val accent = scheme.primary
-    val glint = if (LocalOriginalGlow.current) Color.White else lerp(accent, Color.White, .40f)
-    val surface = if (solid || thumb) color else lerp(color, accent, .11f * tint)
-    val opacity = when {
+    // Read colour and opacity inside the draw pass too. This invalidates even
+    // a stationary, recorded track when only its checked state or theme changes.
+    val accent = MaterialTheme.colorScheme.primary
+    val surface by rememberUpdatedState(
+        if (solid || thumb || selection != null) color else lerp(color, accent, .11f * tint))
+    val opacity by rememberUpdatedState(when {
         panel -> .68f + .22f * frost
         thumb -> .30f + .20f * frost
-        solid -> .69f + .24f * frost
+        solid || selection != null -> .72f + .18f * frost
         else -> .24f + .44f * frost
-    }
-    val position = remember { mutableStateOf(Offset.Unspecified) }
+    })
+    // A translucent colour wash follows the lens edge. Animate only its alpha,
+    // keeping both the shader and the refracted material under it in place.
+    val wash by rememberUpdatedState(if (selection == null) null else remember(color) {
+        Brush.verticalGradient(
+            0f to lerp(color, Color.White, .14f),
+            .45f to color,
+            1f to color.copy(alpha = .86f))
+    })
     var touching by remember { mutableStateOf(false) }
     val sensor = if (!interactive || reduced || panel || thumb) this else pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            position.value = down.position
             touching = true
             try {
                 while (true) {
@@ -104,7 +116,6 @@ internal fun Modifier.controlLens(
                     val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!pointer.pressed || pointer.position.x !in 0f..size.width.toFloat() ||
                         pointer.position.y !in 0f..size.height.toFloat()) break
-                    position.value = pointer.position
                     if (awaitPointerEvent(PointerEventPass.Final).changes.any {
                             it.id == down.id && it.isConsumed && it.position != it.previousPosition }) break
                 }
@@ -120,20 +131,22 @@ internal fun Modifier.controlLens(
     val highlight = remember(thumb, panel) {
         Highlight(width = if (thumb) .95.dp else .65.dp, alpha = if (panel) .52f else .74f)
     }
-    val raised = if (lift == null) sensor else sensor.graphicsLayer {
-        val t = lift.value.coerceIn(0f, 1f)
-        scaleX = 1f + (if (thumb) .21f else .065f) * t
-        scaleY = scaleX
-        transformOrigin = TransformOrigin.Center
-        shadowElevation = 6.dp.toPx() * t
-        this.shape = shape
-    }
-    return raised.drawBackdrop(
+    return sensor.drawBackdrop(
         backdrop = source, shape = { shape },
+        // Kyant compensates for the transformed sampling origin when given
+        // this block. An external graphicsLayer would shift the rail under the thumb.
+        layerBlock = if (lift == null) null else fun GraphicsLayerScope.() {
+            val t = lift.value.coerceIn(0f, 1f)
+            scaleX = 1f + (if (thumb) .21f else .065f) * t
+            scaleY = scaleX
+            transformOrigin = TransformOrigin.Center
+            shadowElevation = 6.dp.toPx() * t
+            this.shape = shape
+        },
         effects = {
             // Keep the shader graph stable during a gesture. Move and magnify
             // the sampled pixels in onDrawBackdrop without rebuilding the lens.
-            val radius = if (panel) 3f + 9f * frost else if (thumb) .5f * frost else 1.8f * frost
+            val radius = if (panel) 3f + 9f * frost else if (thumb) 0f else 1.8f * frost
             if (radius >= .45f) blur(radius.dp.toPx())
             if (Build.VERSION.SDK_INT >= 33) {
                 val rim = when { panel -> 16.dp; thumb -> 6.dp; else -> 9.dp }
@@ -144,17 +157,16 @@ internal fun Modifier.controlLens(
         onDrawBackdrop = { sample ->
             val t = lift?.value?.coerceIn(0f, 1f) ?: 0f
             val zoom = 1f + (if (thumb) .60f else .36f) * t
-            val point = position.value
-            val pivot = if (point.isSpecified) point else center
-            withTransform({ scale(zoom, zoom, pivot) }, sample)
+            withTransform({ scale(zoom, zoom) }, sample)
         },
         onDrawSurface = {
             val t = lift?.value?.coerceIn(0f, 1f) ?: 0f
-            drawRect(surface.copy(alpha = opacity * (1f - t * if (solid) .12f else .38f)))
-            if (t > 0f) {
-                val at = position.value
-                drawCircle(glint.copy(alpha = .13f * t), radius = size.minDimension * .69f,
-                    center = if (at.isSpecified) at else center)
+            val strength = selection?.value ?: 1f
+            val alpha = opacity * strength * (1f - t * if (solid || selection != null) .12f else .38f)
+            if (alpha > 0f) {
+                val brush = wash
+                if (brush == null) drawRect(surface.copy(alpha = alpha))
+                else drawRect(brush, alpha = alpha)
             }
         },
     )

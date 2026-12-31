@@ -1,11 +1,17 @@
 package com.wakr.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
@@ -13,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -45,11 +52,16 @@ internal fun lookAheadLabel(steps: Int): String {
     }
 }
 
+@Composable
+internal fun lookAheadDuration() = com.wakr.app.ui.theme.LocalWakrMotion.current.duration(285)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LookAheadCard(modifier: Modifier = Modifier) {
     val comparison = LocalWorldClockPresentation.current
     val expanded = comparison.expanded
+    val duration = lookAheadDuration()
+    val arrow = animateFloatAsState(if (expanded) 180f else 0f, tween(duration), label = "Look ahead arrow")
     val steps = comparison.steps
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(18.dp)
@@ -67,10 +79,14 @@ internal fun LookAheadCard(modifier: Modifier = Modifier) {
                 color = colors.onSurface)
             if (expanded) Text(lookAheadLabel(steps), style = MaterialTheme.typography.labelLarge,
                 color = colors.primary)
-            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                null, tint = colors.onSurfaceVariant)
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = arrow.value },
+                tint = colors.onSurfaceVariant)
         }
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
+            exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) + fadeOut(tween(duration / 2)),
+        ) {
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                 WakrSlider(steps.toFloat(), { comparison.move(it.roundToInt()) }, {},
                     -96f..96f, "Time offset in 15 minute steps", steps = 191)

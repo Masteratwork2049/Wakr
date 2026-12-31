@@ -2,6 +2,7 @@ package com.wakr.app.ui.sheets
 
 import com.wakr.app.ui.WakrAlert
 import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.switchAction
 import com.wakr.app.ui.WakrSwitch
 import com.wakr.app.ui.WakrRadio
 
@@ -46,11 +47,11 @@ fun SwitchRow(
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = subtitle?.let { { Text(it) } },
-        trailingContent = { WakrSwitch(checked = checked, onCheckedChange = onChange) },
+        trailingContent = { WakrSwitch(checked = checked, onCheckedChange = onChange, rowHandlesTap = true) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         // One tap target for the whole row. `Role.Switch` is what tells a screen reader the row is
         // the control, rather than announcing an unlabelled switch beside some text.
-        modifier = Modifier.elasticClickable(onClick = { onChange(!checked) }),
+        modifier = Modifier.switchAction(checked, onChange),
     )
 }
 

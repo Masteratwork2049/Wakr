@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import com.wakr.app.data.GlassPreset
@@ -89,13 +88,18 @@ internal fun SurfaceSelector(glass: GlassSettings, choose: (GlassPreset?) -> Uni
                 .background(c.surfaceContainerHighest.copy(alpha = .65f), shape).padding(4.dp)
             val option: @Composable (GlassPreset?, String, Modifier) -> Unit = { preset, title, layout ->
                 val active = preset == selection
-                val face = if (!active) Modifier else if (glass.full(GlassPart.CONTROLS))
-                    Modifier.liquid(GlassPart.CONTROLS, CircleShape, c.primaryContainer, bright = true)
+                val glassSelection = fullGlass(GlassPart.CONTROLS)
+                val face = if (!active) Modifier else if (glassSelection)
+                    Modifier.selectionLens(selected = true)
                 else Modifier.background(c.primaryContainer, CircleShape)
                 Box(layout.heightIn(min = 48.dp).then(face).clip(CircleShape)
                     .selectable(active, role = Role.RadioButton, onClick = { if (!active) choose(preset) })
                     .padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                    Text(title, color = if (active) c.onPrimaryContainer else c.onSurface,
+                    Text(title, color = when {
+                        !active -> c.onSurface
+                        glassSelection -> c.onPrimary
+                        else -> c.onPrimaryContainer
+                    },
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         style = MaterialTheme.typography.labelLarge)
                 }
@@ -170,8 +174,7 @@ internal fun GlassPreferences(
         Column(Modifier.background(c.surfaceContainer, RoundedCornerShape(26.dp)).padding(vertical = 6.dp)) {
             GlassPart.entries.forEach { part ->
                 val on = saved.applies(part)
-                Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch,
-                    onValueChange = { next -> change { it.withPart(part, next) } })
+                Row(Modifier.fillMaxWidth().switchAction(on) { next -> change { it.withPart(part, next) } }
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(part.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

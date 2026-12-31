@@ -16,12 +16,12 @@ private fun buildWakrScheme(dark: Boolean, mono: Boolean): ColorScheme {
     val primary = if (mono) {
         if (dark) Color(0xFFE7E7E7) else Color(0xFF252525)
     } else if (dark) Color(0xFFFFAA65) else Color(0xFF944300)
-    val onPrimary = if (dark) Color(0xFF181512) else Color.White
+    val onPrimary = if (!dark) Color.White else if (mono) Color(0xFF161616) else Color(0xFF181512)
     val accentSurface = if (mono) {
         if (dark) Color(0xFF383838) else Color(0xFFE1E1E1)
     } else if (dark) Color(0xFF39291F) else Color(0xFFFFE0C5)
     val ink = if (dark) { if (mono) Color(0xFFF3F3F3) else Color(0xFFFFF2DE) } else Color(0xFF191919)
-    val soft = if (dark) Color(0xFFCAC6C2) else Color(0xFF545454)
+    val soft = if (!dark) Color(0xFF545454) else if (mono) Color(0xFFC7C7C7) else Color(0xFFCAC6C2)
     val ground = if (dark) Color(0xFF101010) else Color(0xFFFAFAFA)
     val card = if (dark) Color(0xFF232323) else Color(0xFFF0F0F0)
     val raised = if (dark) Color(0xFF313131) else Color(0xFFE6E6E6)

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -179,9 +180,10 @@ fun WorldClockPanel(
             val controls = if (presentation.expanded) 168.dp else 64.dp
             val gridSpace = minOf(maxHeight * .42f, 172.dp * density.fontScale.coerceAtLeast(1f))
             val headerLimit = (maxHeight - gridSpace).coerceAtLeast(1.dp)
-            val dialSize = minOf(normalDial, (headerLimit - detailsHeight - controls).coerceAtLeast(100.dp))
-            val range = with(density) { dialSize.toPx() }
-            val connection = remember(range, state) {
+            val targetDial = minOf(normalDial, (headerLimit - detailsHeight - controls).coerceAtLeast(100.dp))
+            val dialSize by animateDpAsState(targetDial, tween(lookAheadDuration()), label = "Look ahead dial")
+            val range by rememberUpdatedState(with(density) { dialSize.toPx() })
+            val connection = remember(density, state) {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                     fun consume(y: Float): Offset {
                         val old = collapse

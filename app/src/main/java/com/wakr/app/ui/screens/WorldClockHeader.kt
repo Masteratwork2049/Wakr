@@ -40,7 +40,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.wakr.app.core.WorldCity
-import com.wakr.app.core.previewInstant
 import com.wakr.app.ui.rememberSystem24HourFormat
 import com.wakr.app.ui.MechanicalText
 import com.wakr.app.ui.WorldClockDigitalReadout
@@ -52,8 +51,9 @@ import java.util.Locale
 import kotlin.math.*
 
 internal val ClockHandMotionSaver = androidx.compose.runtime.saveable.listSaver<ClockHandMotion, Any>(
-    save = { listOf(it.zone.id, it.startedAt, it.durationMillis, it.hourCorrection, it.minuteCorrection) },
-    restore = { ClockHandMotion(ZoneId.of(it[0] as String), it[1] as Long, it[2] as Long, it[3] as Float, it[4] as Float) },
+    save = { listOf(it.zone.id, it.startedAt, it.durationMillis, it.hourCorrection, it.minuteCorrection, it.previewSteps) },
+    restore = { ClockHandMotion(ZoneId.of(it[0] as String), it[1] as Long, it[2] as Long, it[3] as Float, it[4] as Float,
+        it.getOrNull(5) as? Int ?: 0) },
 )
 internal val LocalClockHandMotion = staticCompositionLocalOf<MutableState<ClockHandMotion>> {
     error("Clock hand presentation must be provided by ClockApp")
@@ -167,16 +167,17 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
             }
         }
     }
-    // The wide alarm page can be composed next to World Clock. Only the visible page
-    // may retarget shared hand motion. Scrubbing takes precedence over a settling spring.
-    LaunchedEffect(zone, visible) {
-        if (visible && motion.zone != zone) {
-            val scale = android.provider.Settings.Global.getFloat(
-                context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-            // Sample the exact last displayed positions and publish the new target/corrections
-            // together. Canvas never sees a new zone with the previous zone's corrections.
-            motion = motion.retarget(zone, frameTime.longValue,
-                if (ValueAnimator.areAnimatorsEnabled()) (680 * scale).toLong() else 0L)
+    // Only the visible pane owns the shared hands. Do not query system settings
+    // or restart the frame loop for each of the slider's 193 positions.
+    val scale = remember(context, visible, motionMode) {
+        if (visible && ValueAnimator.areAnimatorsEnabled()) android.provider.Settings.Global.getFloat(
+            context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) else 0f
+    }
+    LaunchedEffect(zone, visible, previewSteps, motionMode, scale) {
+        if (visible && (motion.zone != zone || motion.previewSteps != previewSteps ||
+                (motionMode == com.wakr.app.data.WakrMotion.REDUCED && motion.durationMillis > 0L))) {
+            val duration = motionMode.duration(if (motion.zone == zone) 170 else 680)
+            motion = motion.retarget(zone, frameTime.longValue, (duration * scale).toLong(), previewSteps)
         }
     }
     val ink = MaterialTheme.colorScheme.onSurface
@@ -229,9 +230,8 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
                 val a = (degrees - 90f) * PI.toFloat() / 180f
                 return center + Offset(cos(a), sin(a)) * radius
             }
-            val instant = previewInstant(frameTime.longValue, previewSteps)
-            val angles = if (previewSteps == 0 && motion.zone == zone) motion.anglesAt(instant)
-                else clockAngles(instant, zone)
+            val instant = frameTime.longValue
+            val angles = motion.anglesAt(instant)
             drawLine(ink, point(angles.first + 180f, r * .08f),
                 point(angles.first, r * .47f), 6.dp.toPx(), StrokeCap.Round)
             drawLine(ink, point(angles.second + 180f, r * .09f),

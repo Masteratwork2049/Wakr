@@ -36,7 +36,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.selection.toggleable
+import com.wakr.app.ui.switchAction
+import com.wakr.app.ui.selectionLens
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
@@ -366,16 +367,16 @@ private fun Int.floorMod(mod: Int): Int = ((this % mod) + mod) % mod
 @Composable
 internal fun DayChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
-    val shapeRadius by animateDpAsState(
-        targetValue = if (selected) 19.dp else 24.dp,
-        animationSpec = tween(motion.duration(180)),
-        label = "dayChipRadius",
-    )
-    val fill by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = tween(motion.duration(180)),
-        label = "dayChipFill",
-    )
+    val face = if (fullGlass(GlassPart.CONTROLS)) {
+        Modifier.selectionLens(selected)
+    } else {
+        val radius by animateDpAsState(if (selected) 19.dp else 24.dp,
+            tween(motion.duration(180)), label = "dayChipRadius")
+        val fill by animateColorAsState(
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+            tween(motion.duration(180)), label = "dayChipFill")
+        Modifier.clip(RoundedCornerShape(radius)).background(fill)
+    }
     val textColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         animationSpec = tween(motion.duration(160)),
@@ -385,9 +386,7 @@ internal fun DayChip(label: String, selected: Boolean, modifier: Modifier, onCli
     Box(
         modifier = modifier
             .height(46.dp)
-            .then(if (fullGlass(GlassPart.CONTROLS))
-                Modifier.controlLens(controlSource(), RoundedCornerShape(shapeRadius), fill, solid = selected)
-            else Modifier.clip(RoundedCornerShape(shapeRadius)).background(fill))
+            .then(face)
             .elasticClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -431,7 +430,7 @@ internal fun AlarmOptionSwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     AlarmOptionLayout(title, icon,
-        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().switchAction(checked, onChange),
     ) {
         WakrSwitch(checked, onChange, rowHandlesTap = true)
     }

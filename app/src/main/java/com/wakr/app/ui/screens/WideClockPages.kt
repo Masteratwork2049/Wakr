@@ -72,7 +72,9 @@ internal fun WideClockPages(
         val pane = (maxWidth - 24.dp) / 2
         val cityFadeBounds = remember(pane) { cityLightLayerOutsets((pane - 26.dp) / 2) }
         val alarmFadeBounds = remember { LayerOutsets(32.dp) }
-        val extra = if (!worldSelected) 0.dp else if (comparison.expanded) 170.dp else 66.dp
+        val extra by animateDpAsState(
+            if (!worldSelected) 0.dp else if (comparison.expanded) 170.dp else 66.dp,
+            tween(lookAheadDuration()), label = "Wide look ahead height")
         val dial = minOf(pane - 24.dp, maxHeight - 148.dp - extra, 320.dp).coerceAtLeast(100.dp)
         val top = ((maxHeight - dial - 124.dp - extra) / 2).coerceAtLeast(8.dp)
         val leftClock = (pane - dial) / 2

@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -58,13 +60,13 @@ internal fun GlassStage(
     val field = live && (dock || settings.applies(GlassPart.NEXT) ||
         settings.applies(GlassPart.ACTIVE) || settings.applies(GlassPart.INACTIVE) ||
         settings.applies(GlassPart.WORLD) || settings.applies(GlassPart.FACE))
-    val background = MaterialTheme.colorScheme.background
-    val primary = MaterialTheme.colorScheme.primary
-    val dark = background.luminance() < .5f
-    val tint = settings.tint / 100f
-    val light = lerp(if (dark) Color.White else Color.Black, primary, tint)
+    val background by rememberUpdatedState(MaterialTheme.colorScheme.background)
+    val primary by rememberUpdatedState(MaterialTheme.colorScheme.primary)
+    val tint by rememberUpdatedState(settings.tint / 100f)
     // These reflections exist inside the material only. Keep the AMOLED canvas black.
     val plate = if (field) rememberLayerBackdrop {
+        val dark = background.luminance() < .5f
+        val light = lerp(if (dark) Color.White else Color.Black, primary, tint)
         drawRect(background)
         val w = size.width
         val h = size.height
@@ -116,12 +118,12 @@ internal fun Modifier.nativePane(
     val add = part == GlassPart.ADD
     val floating = dock || add
     val light = MaterialTheme.colorScheme.primary
-    val fill = when {
+    val fill by rememberUpdatedState(when {
         edgeOnly -> Color.Transparent // Alarm reveal owns the fill, above the lens.
         add -> base.copy(alpha = .82f + .15f * frost)
         dock -> lerp(base, light, .055f * tint).copy(alpha = .53f + .29f * frost)
         else -> lerp(base, light, .09f * tint).copy(alpha = .31f + .46f * frost)
-    }
+    })
     val rim = remember(floating) { Highlight(width = .65.dp, alpha = if (floating) .76f else .50f) }
     return drawBackdrop(
         backdrop = source,
