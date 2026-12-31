@@ -50,6 +50,12 @@ class PhaseTwoATest {
         assertEquals(at, recovered.firstRingAt)
         assertEquals(1L, recovered.occurrenceCount)
         assertNull(recovered.accept())
+        val repeating = reload(daily.accept()!!)
+        assertEquals(ticket.due, repeating.ringingAt)
+        assertEquals(at, repeating.firstRingAt)
+        assertNull(repeating.accept())
+        val finished = repeating.finishUserOccurrence(one.id, ticket.due, null)!!
+        assertEquals(at + 86_400_000, finished.nextFire(local.plusMinutes(11))!!.toInstant().toEpochMilli())
     }
 
     @Test fun snoozesNeverPostponeBackupOrAdvanceRotation() {

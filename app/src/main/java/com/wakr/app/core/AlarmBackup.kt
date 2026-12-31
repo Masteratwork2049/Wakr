@@ -58,6 +58,8 @@ internal fun Alarm.acceptBackup(request: BackupTicket, now: Long, zone: ZoneId):
             scheduledAt(request.original, zone) -> beginRing(request.original, zone)
         else -> return null
     }
+    // Only a ring that was live before recovery owns a service token. beginRing above
+    // records the missed occurrence for history, but delivery starts at the backup time.
     return current.copy(backupFor = null, enabled = !current.isOneShot,
-        ringingAt = current.ringingAt ?: request.due, snoozedUntilMillis = null)
+        ringingAt = this.ringingAt ?: request.due, snoozedUntilMillis = null)
 }
