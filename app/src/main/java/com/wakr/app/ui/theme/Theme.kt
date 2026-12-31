@@ -57,13 +57,14 @@ fun ClockTheme(
     }
 
     val context = LocalContext.current
-    val base = when {
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val base = remember(settings.dynamicColor, settings.style, settings.palette, dark, configuration) { when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         settings.style != com.wakr.app.data.WakrStyle.PALETTE -> wakrScheme(settings.style, dark)
         dark -> settings.palette.dark
         else -> settings.palette.light
-    }
+    } }
     val amoled = dark && settings.amoledBlack
     val scheme = remember(base, amoled) { if (amoled) base.toAmoledBlack() else base }
 
@@ -110,6 +111,8 @@ fun ClockTheme(
         // quietly painting grey back over a pure-black AMOLED background, which is the one thing
         // the setting exists to prevent.
         LocalTonalElevationEnabled provides !amoled,
+        com.wakr.app.ui.LocalGlass provides settings.glass,
+        LocalOriginalGlow provides (!settings.dynamicColor && settings.style == com.wakr.app.data.WakrStyle.MONOCHROME),
         LocalWakrMotion provides if (android.animation.ValueAnimator.areAnimatorsEnabled()) settings.motion
             else com.wakr.app.data.WakrMotion.REDUCED,
     ) {
@@ -118,7 +121,7 @@ fun ClockTheme(
             // [M3E-NEW] Under-damped spatial springs paired with critically damped effects
             // springs. Movement overshoots; colour never does. On a clock that asymmetry has more
             // to do than usual, since every screen here has something in continuous motion.
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = remember { MotionScheme.expressive() },
             typography = remember { clockTypography() },
             content = content,
         )

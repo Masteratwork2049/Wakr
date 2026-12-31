@@ -1,5 +1,10 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrIconButton
+import com.wakr.app.ui.WakrRadio
+import com.wakr.app.ui.WakrFilledIcon
+
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
@@ -212,11 +217,11 @@ private fun AlarmSoundPage(initial: String?, onDismiss: () -> Unit, onSelected: 
                 topBar = {
                     TopAppBar(title = { Text("Alarm Sound", fontFamily = ClockFace.family(22f, 98f, 560),
                         fontWeight = FontWeight(560), style = MaterialTheme.typography.titleLarge.copy(fontSynthesis = FontSynthesis.None)) }, navigationIcon = {
-                        IconButton(onClick = { close() }) {
+                        WakrIconButton(onClick = { close() }) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                         }
                     }, actions = {
-                        FilledTonalButton(enabled = !closing, onClick = { close(apply = true) },
+                        WakrTonalButton(enabled = !closing, onClick = { close(apply = true) },
                             modifier = Modifier.padding(end = 12.dp)) { Text("Apply") }
                     })
                 }) { padding ->
@@ -290,7 +295,7 @@ private fun FeaturedSound(title: String, source: String, playable: Boolean,
                 Text(source, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp))
             }
-            FilledIconButton(onClick = onPreview, enabled = playable, modifier = Modifier.size(54.dp)) {
+            WakrFilledIcon(onClick = onPreview, enabled = playable, modifier = Modifier.size(54.dp)) {
                 Crossfade(playing, animationSpec = tween(130), label = "featuredPreview") { active ->
                     Icon(if (active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (active) "Pause selected preview" else "Play selected preview")
@@ -344,13 +349,13 @@ private fun SoundChoice(title: String, chosen: Boolean, subtitle: String? = null
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(radius))
         .background(background).selectable(chosen, role = Role.RadioButton, onClick = onClick)
         .padding(start = 12.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = chosen, onClick = null, modifier = Modifier.size(22.dp))
+        WakrRadio(selected = chosen, onClick = null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
         }
-        if (onPreview != null) IconButton(onClick = onPreview) {
+        if (onPreview != null) WakrIconButton(onClick = onPreview) {
             Crossfade(playing, animationSpec = tween(120), label = "rowPreview") { active ->
                 Icon(if (active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (active) "Pause preview" else "Preview $title", tint = scheme.primary)

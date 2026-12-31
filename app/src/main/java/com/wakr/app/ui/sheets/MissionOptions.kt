@@ -1,5 +1,11 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrIconButton
+
 import android.net.Uri
 import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
@@ -101,15 +107,15 @@ private fun MissionListSection(
                         else -> null
                     }) { edit = mission }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { preview = mission }) { Text("Try it") }
+                        WakrTextButton(onClick = { preview = mission }) { Text("Try it") }
                         Row {
-                            IconButton(enabled = index > 0, onClick = {
+                            WakrIconButton(enabled = index > 0, onClick = {
                                 onMissions(missions.toMutableList().apply { add(index - 1, removeAt(index)) })
                             }) { Icon(Icons.Outlined.ArrowUpward, "Move up") }
-                            IconButton(enabled = index < missions.lastIndex, onClick = {
+                            WakrIconButton(enabled = index < missions.lastIndex, onClick = {
                                 onMissions(missions.toMutableList().apply { add(index + 1, removeAt(index)) })
                             }) { Icon(Icons.Outlined.ArrowDownward, "Move down") }
-                            IconButton(onClick = {
+                            WakrIconButton(onClick = {
                                 removed = index to mission
                                 onMissions(missions.filter { it.id != mission.id })
                             }) { Icon(Icons.Outlined.Delete, "Remove mission") }
@@ -143,9 +149,9 @@ private fun MissionListSection(
                 }
             }
         }
-        FilledTonalButton(onClick = { adding = true }, modifier = Modifier.padding(12.dp)) { Text("Add mission") }
+        WakrTonalButton(onClick = { adding = true }, modifier = Modifier.padding(12.dp)) { Text("Add mission") }
     }
-    if (adding) AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add mission") },
+    if (adding) WakrAlert(onDismissRequest = { adding = false }, title = { Text("Add mission") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 MissionType.entries.forEach { type ->
@@ -155,7 +161,7 @@ private fun MissionListSection(
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+        }, confirmButton = { WakrTextButton(onClick = { adding = false }) { Text("Cancel") } })
     edit?.let { mission ->
         MissionEditor(mission, onClose = { edit = null }) { updated ->
             onMissions(if (missions.any { it.id == updated.id }) missions.map { if (it.id == updated.id) updated else it }
@@ -170,8 +176,8 @@ private fun MissionListSection(
             MissionScreen("Practice", if (passed) "Mission complete" else mission.type.title, onBack = { preview = null }) {
                 if (passed) {
                     com.wakr.app.ui.Horizon(Modifier.size(154.dp, 94.dp), complete = true)
-                    Button(onClick = { preview = null }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
-                    FilledTonalButton(onClick = { passed = false }, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
+                    WakrButton(onClick = { preview = null }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                    WakrTonalButton(onClick = { passed = false }, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
                 } else MissionChallenge(mission, seed) { passed = true }
             }
         }
@@ -184,7 +190,7 @@ private fun MissionEditor(initial: AlarmMission, onClose: () -> Unit, save: (Ala
     var scan by remember { mutableStateOf(false) }
     var label by remember { mutableStateOf(initial.target?.label.orEmpty()) }
     val usesScanner = initial.type == MissionType.QR
-    AlertDialog(onDismissRequest = onClose, title = { Text(initial.type.title) }, text = {
+    WakrAlert(onDismissRequest = onClose, title = { Text(initial.type.title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (initial.type in setOf(MissionType.LIGHT, MissionType.WALK, MissionType.COLOUR)) {
                 ChoiceRow("Challenge difficulty", mission.difficulty, MissionDifficulty.entries,
@@ -233,15 +239,15 @@ private fun MissionEditor(initial: AlarmMission, onClose: () -> Unit, save: (Ala
                     scan = false
                 } else {
                     if (mission.target != null) Text("Item registered")
-                    TextButton(onClick = { scan = true }) { Text("Register item") }
+                    WakrTextButton(onClick = { scan = true }) { Text("Register item") }
                 }
             }
         }
     }, confirmButton = {
-        TextButton(enabled = !usesScanner || mission.target != null && label.isNotBlank(), onClick = {
+        WakrTextButton(enabled = !usesScanner || mission.target != null && label.isNotBlank(), onClick = {
             save(mission.copy(target = mission.target?.copy(label = label.trim())))
         }) { Text("Save") }
-    }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
+    }, dismissButton = { WakrTextButton(onClick = onClose) { Text("Cancel") } })
 }
 
 private fun boardSizeLabel(size: Int) = "${size}×$size"
@@ -435,7 +441,7 @@ private fun NumberChoice(
     var input by rememberSaveable { mutableStateOf("") }
     val activeCustom = custom?.takeIf { enteringCustom }
     val customValue = input.toIntOrNull()?.takeIf { value -> activeCustom?.range?.contains(value) == true }
-    AlertDialog(
+    WakrAlert(
         onDismissRequest = ::close,
         title = { Text(title) },
         text = {
@@ -450,7 +456,7 @@ private fun NumberChoice(
                     keys.chunked(3).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { key ->
-                                FilledTonalButton(
+                                WakrTonalButton(
                                     onClick = {
                                         input = when (key) {
                                             "Clear" -> ""
@@ -477,14 +483,14 @@ private fun NumberChoice(
             }
         },
         confirmButton = {
-            if (activeCustom == null) TextButton(onClick = ::close) { Text("Cancel") }
-            else TextButton(enabled = customValue != null, onClick = {
+            if (activeCustom == null) WakrTextButton(onClick = ::close) { Text("Cancel") }
+            else WakrTextButton(enabled = customValue != null, onClick = {
                 customValue?.let { select(it * activeCustom.unitsPerEntry) }
                 close()
             }) { Text("Set") }
         },
         dismissButton = {
-            if (activeCustom != null) TextButton(onClick = { enteringCustom = false }) { Text("Back") }
+            if (activeCustom != null) WakrTextButton(onClick = { enteringCustom = false }) { Text("Back") }
         },
     )
 }

@@ -1,10 +1,11 @@
 package com.wakr.app.alarm
 
+import com.wakr.app.ui.WakrTonalButton
+
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Snooze
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -133,7 +134,7 @@ internal fun AlarmPreview(alarm: Alarm, onEnd: () -> Unit) {
                 }
                 confirmation?.let { RingConfirmationOverlay(it, onFinished = onEnd) }
             }
-            FilledTonalButton(onClick = onEnd, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            WakrTonalButton(onClick = onEnd, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text("End Preview")
             }
         }

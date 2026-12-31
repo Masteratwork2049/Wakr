@@ -1,5 +1,7 @@
 package com.wakr.app.ui
 
+import com.wakr.app.data.editPreset
+
 import androidx.compose.foundation.layout.heightIn
 
 import com.wakr.app.core.asDuplicate
@@ -58,7 +60,6 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -164,6 +165,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         val motion = LocalWakrMotion.current
         CompositionLocalProvider(LocalAppWindowSizeInfo provides windowSizeInfo,
             com.wakr.app.ui.screens.LocalWorldClockPresentation provides worldPresentation,
+            com.wakr.app.ui.screens.LocalWorldOptions provides settings.world,
             com.wakr.app.ui.screens.LocalClockHandMotion provides analogueMotion) {
             val defaultTab = when (settings.defaultStartupPage) {
                 DefaultStartupPage.ALARMS -> Tab.ALARMS
@@ -222,7 +224,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                     "${alarm.label.ifBlank { "Alarm" }} · ${mission.type.title}",
                     step = step + 1, count = challenges.size,
                     onBack = close,
-                    actions = { androidx.compose.material3.TextButton(onClick = close) { Text("Cancel") } },
+                    actions = { WakrTextButton(onClick = close) { Text("Cancel") } },
                 ) {
                     androidx.compose.runtime.key(step) {
                         MissionChallenge(mission, seed + step) {
@@ -255,8 +257,12 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         var selectAllSignal by rememberSaveable { mutableIntStateOf(0) }
         var duplicateSignal by remember { mutableIntStateOf(0) }
         var deleteClickSignal by remember { mutableIntStateOf(0) }
+        var comparing by rememberSaveable { mutableStateOf(false) }
         var showSettings by rememberSaveable { mutableStateOf(false) }
-        val settingsProgress = remember { Animatable(0f) }
+        androidx.activity.compose.BackHandler(comparing && activeTab == Tab.WORLD && !showSettings && !showAddCitySheet) {
+            comparing = false
+        }
+        val settingsProgress = remember { Animatable(if (showSettings) 1f else 0f) }
         val scope = rememberCoroutineScope()
         val wideClockPages = com.wakr.app.ui.screens.useWideClockPages(
             windowSizeInfo.screenWidthDp.value, windowSizeInfo.screenHeightDp.value,
@@ -322,6 +328,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 alarms = alarms, onClose = { healthOpen = false },
                 onTest = { draft ->
                     healthOpen = false
+                    if (showSettings) closeSettings()
                     vm.saveAlarm(draft) {
                         scope.launch { snackbar.showSnackbar("Test alarm set. Lock your phone to test it.") }
                     }
@@ -381,7 +388,6 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                             .graphicsLayer {
                                 val p = settingsProgress.value
                                 translationX = -size.width * 0.12f * p
-                                alpha = 1f - 0.06f * p
                             },
                     ) {
                 Scaffold(
@@ -424,12 +430,18 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         title = {
                             if (activeTab == Tab.ALARMS) {
                                 Text("Alarms", style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+                            } else if (activeTab != Tab.MORNING) {
+                                Text(if (activeTab == Tab.WORLD && comparing) "Look ahead" else activeTab.label,
+                                    style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                             }
                         },
                         expandedHeight = 68.dp,
                         actions = {
-                            if (activeTab == Tab.ALARMS) IconButton(onClick = { groupSelection = emptySet() }) {
+                            if (activeTab == Tab.ALARMS) WakrIconButton(onClick = { groupSelection = emptySet() }) {
                                 Icon(Icons.Outlined.Folder, "Alarm groups")
+                            }
+                            if (activeTab == Tab.WORLD) WakrTextButton(onClick = { comparing = !comparing }) {
+                                Text(if (comparing) "Done" else "Look ahead")
                             }
                             AlarmLayoutPill(
                                 visible = activeTab == Tab.ALARMS,
@@ -439,7 +451,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                 },
                             )
                             if (activeTab == Tab.ALARMS) com.wakr.app.ui.screens.HealthAction { healthOpen = true }
-                            IconButton(onClick = ::openSettings) {
+                            WakrIconButton(onClick = ::openSettings) {
                                 Icon(
                                     Icons.Outlined.Settings,
                                     contentDescription = "Settings",
@@ -550,7 +562,9 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                     contentPadding = insets, modifier = layout)
                             }
                         }
-                        if (wideClockPages) {
+                        if (current == Tab.WORLD && comparing) {
+                            com.wakr.app.ui.screens.WorldComparison(cities, Modifier.padding(body))
+                        } else if (wideClockPages) {
                             com.wakr.app.ui.screens.WideClockPages(
                                 worldSelected = current == Tab.WORLD,
                                 cities = cities, selectedCityId = selectedWorldCityId,
@@ -581,23 +595,20 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                             timers = timers,
                             draft = vm.draftDuration,
                             nowElapsedMillis = now,
-                            presets = settings.timers.presets,
+                            presets = settings.timers,
                             onDigits = vm::pressTimerDigits,
                             onBackspace = vm::backspace,
                             onResetDraft = vm::resetTimerDraft,
-                            onPreset = vm::setTimerPreset,
-                            onEditPreset = { index, seconds ->
+                            onPreset = { slot -> vm.setTimerPreset(settings.timers.presets[slot],
+                                settings.timers.names.getOrNull(slot).orEmpty()) },
+                            onEditPreset = { index, seconds, name ->
                                 vm.updateSettings { current ->
-                                    current.copy(timers = current.timers.copy(
-                                        presets = current.timers.presets.mapIndexed { presetIndex, value ->
-                                            if (presetIndex == index) seconds else value
-                                        },
-                                    ))
+                                    current.copy(timers = current.timers.editPreset(index, seconds, name))
                                 }
                             },
                             onStart = { vm.startTimer(it) },
                             onPauseResume = { vm.pauseOrResumeTimer(it) },
-                            onAddTen = { vm.addTenSeconds(it) },
+                            onExtend = { id, seconds -> vm.extendTimer(id, seconds) },
                             onCancel = { vm.cancelTimer(it) },
                             onRename = { id, name -> vm.renameTimer(id, name) },
                             contentPadding = edgeToEdge,
@@ -622,7 +633,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
 
                     Tab.STOPWATCH -> {
                         val sw by vm.stopwatch.collectAsStateWithLifecycle()
-                        val now by rememberElapsedTicker(active = sw.running && pagerState.settledPage == Tab.STOPWATCH.ordinal && !pagerState.isScrollInProgress && !showSettings)
+                        val now = rememberElapsedTicker(active = sw.running && pagerState.settledPage == Tab.STOPWATCH.ordinal && !pagerState.isScrollInProgress && !showSettings)
                         StopwatchScreen(
                             stopwatch = sw,
                             nowElapsedMillis = now,
@@ -681,13 +692,13 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         .graphicsLayer {
                             val p = settingsProgress.value
                             translationX = size.width * (1f - p)
-                            alpha = 0.92f + 0.08f * p
                         },
                 ) {
                     SettingsScreen(
                         settings = settings,
                         onChange = vm::updateSettings,
                         onBack = ::closeSettings,
+                        onHealth = { healthOpen = true },
                         onReopenOnboarding = {
                             closeSettings()
                             vm.updateSettings { it.copy(hasCompletedInitialSetup = false) }
@@ -746,13 +757,20 @@ internal fun AlarmLayoutPill(visible: Boolean, layout: AlarmLayout, onSelect: (A
         AlarmLayout.ADAPTIVE -> Icons.Outlined.Dashboard
     }
     Box {
-        IconButton(onClick = { expanded = true }) { Icon(iconFor(layout), "Alarm layout, ${layout.label}") }
-        androidx.compose.material3.DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+        WakrIconButton(onClick = { expanded = true }) { Icon(iconFor(layout), "Alarm layout, ${layout.label}") }
+        val glass = LocalGlass.current.applies(com.wakr.app.data.GlassPart.DIALOG)
+        val menuShape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+        androidx.compose.material3.DropdownMenu(
+            expanded, onDismissRequest = { expanded = false },
+            modifier = Modifier.liquid(com.wakr.app.data.GlassPart.DIALOG, menuShape),
+            shape = menuShape,
+            containerColor = if (glass) Color.Transparent else androidx.compose.material3.MenuDefaults.containerColor,
+        ) {
             AlarmLayout.entries.forEach { choice ->
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(choice.label) },
                     leadingIcon = { Icon(iconFor(choice), null) },
-                    trailingIcon = { androidx.compose.material3.RadioButton(selected = choice == layout, onClick = null) },
+                    trailingIcon = { WakrRadio(selected = choice == layout, onClick = null) },
                     onClick = { expanded = false; onSelect(choice) })
             }
         }

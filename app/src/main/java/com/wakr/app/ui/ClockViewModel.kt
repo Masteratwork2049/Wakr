@@ -140,7 +140,18 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
      * or service needs them.
      */
     fun updateSettings(block: (ClockSettings) -> ClockSettings) {
-        viewModelScope.launch { store.update(block) }
+        viewModelScope.launch {
+            var refresh = false
+            store.update { original ->
+                val next = block(original)
+                refresh = original.theme.copy(glass = next.theme.glass, motion = next.theme.motion) != next.theme
+                next
+            }
+            if (refresh) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.wakr.app.widget.ClockWidgetProvider.refreshAll(ctx)
+                com.wakr.app.widget.DigitalClockWidgetProvider.refreshAll(ctx)
+            }
+        }
     }
 
     /* ── Alarms ─────────────────────────────────────────────────────────────────────────────── */
@@ -331,11 +342,11 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Select one of the quick timer presets shown beneath the keypad and start it immediately. */
-    fun setTimerPreset(totalSeconds: Int) {
+    fun setTimerPreset(totalSeconds: Int, name: String = "") {
         if (totalSeconds <= 0) return
         viewModelScope.launch {
             val seconds = totalSeconds.coerceAtMost(99 * 3600 + 59 * 60 + 59)
-            if (TimerRuntime.start(ctx, Duration.ofSeconds(seconds.toLong()), "")) timerDigits = ""
+            if (TimerRuntime.start(ctx, Duration.ofSeconds(seconds.toLong()), name)) timerDigits = ""
         }
     }
 
@@ -351,7 +362,9 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pauseOrResumeTimer(id: Long) = viewModelScope.launch { TimerRuntime.toggle(ctx, id) }
 
-    fun addTenSeconds(id: Long) = viewModelScope.launch { TimerRuntime.add(ctx, id, 10) }
+    fun extendTimer(id: Long, seconds: Long) = viewModelScope.launch {
+        if (seconds == 10L || seconds == 60L) TimerRuntime.add(ctx, id, seconds)
+    }
 
     fun renameTimer(id: Long, name: String) = viewModelScope.launch { TimerRuntime.rename(ctx, id, name) }
 

@@ -307,11 +307,18 @@ internal fun Preferences.toSettings() = ClockSettings(
     timers = TimerSettings(
         soundUri = this[stringPreferencesKey("timerSound")],
         vibrate = this[booleanPreferencesKey("timerVibrate")] ?: true,
+        names = DEFAULT_TIMER_PRESETS.indices.map { this[stringPreferencesKey("timerName$it")].orEmpty().take(30) },
         presets = normalizedTimerPresets(
             this[stringPreferencesKey("timerPresetSeconds")]?.split(",")?.map { it.toIntOrNull() ?: 0 }.orEmpty(),
         ),
     ),
     theme = ThemeSettings(
+        glass = GlassSettings(
+            enabled = this[booleanPreferencesKey("liquidGlass")] ?: false,
+            tint = (this[intPreferencesKey("glassTint")] ?: GlassSettings().tint).coerceIn(0, 100),
+            frost = (this[intPreferencesKey("glassFrost")] ?: GlassSettings().frost).coerceIn(0, 100),
+            disabled = this[androidx.datastore.preferences.core.stringSetPreferencesKey("glassOff")].orEmpty(),
+        ),
         dynamicColor = this[booleanPreferencesKey("dynamicColor")] ?: hasSavedTheme,
         style = enumOr(this[stringPreferencesKey("wakrStyle")], if (hasSavedTheme) WakrStyle.PALETTE else WakrStyle.FIRST_LIGHT),
         motion = enumOr(this[stringPreferencesKey("wakrMotion")], WakrMotion.EXPRESSIVE),
@@ -344,6 +351,13 @@ internal fun androidx.datastore.preferences.core.MutablePreferences.writeSetting
     this[stringPreferencesKey("palette")] = s.theme.palette.name
     this[stringPreferencesKey("wakrStyle")] = s.theme.style.name
     this[stringPreferencesKey("wakrMotion")] = s.theme.motion.name
+    DEFAULT_TIMER_PRESETS.indices.forEach { i ->
+        this[stringPreferencesKey("timerName$i")] = s.timers.names.getOrNull(i).orEmpty().trim().take(30)
+    }
+    this[booleanPreferencesKey("liquidGlass")] = s.theme.glass.enabled
+    this[intPreferencesKey("glassTint")] = s.theme.glass.tint.coerceIn(0, 100)
+    this[intPreferencesKey("glassFrost")] = s.theme.glass.frost.coerceIn(0, 100)
+    this[androidx.datastore.preferences.core.stringSetPreferencesKey("glassOff")] = s.theme.glass.disabled
     this[stringPreferencesKey("darkMode")] = s.theme.darkMode.name
     this[booleanPreferencesKey("amoled")] = s.theme.amoledBlack
     this[stringPreferencesKey("defaultStartupPage")] = s.defaultStartupPage.name

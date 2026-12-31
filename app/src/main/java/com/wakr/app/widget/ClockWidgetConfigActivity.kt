@@ -93,12 +93,14 @@ class ClockWidgetConfigActivity : ComponentActivity() {
     private fun commit(appWidgetId: Int, config: WidgetConfig) {
         lifecycleScope.launch {
             val store = ClockStore(applicationContext)
-            store.putWidgetConfig(appWidgetId, config)
-            val manager = AppWidgetManager.getInstance(applicationContext)
-            if (config.type == WidgetType.DIGITAL) {
-                DigitalClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
-            } else {
-                ClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                store.putWidgetConfig(appWidgetId, config)
+                val manager = AppWidgetManager.getInstance(applicationContext)
+                if (config.type == WidgetType.DIGITAL) {
+                    DigitalClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
+                } else {
+                    ClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
+                }
             }
             setResult(
                 RESULT_OK,

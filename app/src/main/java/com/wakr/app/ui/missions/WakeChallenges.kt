@@ -1,5 +1,8 @@
 package com.wakr.app.ui.missions
 
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -44,7 +47,7 @@ internal fun ColourMatch(mission: AlarmMission, seed: Long, pass: () -> Unit, fa
     order.chunked(2).forEach { pair ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             pair.forEach { k ->
-                FilledTonalButton(modifier = Modifier.weight(1f).heightIn(min = 68.dp),
+                WakrTonalButton(modifier = Modifier.weight(1f).heightIn(min = 68.dp),
                     shape = MaterialTheme.shapes.large, onClick = {
                     wrong = k != target
                     if (!wrong) { if (round + 1 >= total) pass() else round++ }
@@ -52,7 +55,7 @@ internal fun ColourMatch(mission: AlarmMission, seed: Long, pass: () -> Unit, fa
             }
         }
     }
-    TextButton(onClick = { maths = true }) { Text("Use a math challenge instead") }
+    WakrTextButton(onClick = { maths = true }) { Text("Use a math challenge instead") }
 }
 
 /** A phone motion goal, not a pedometer. No background sensor collection or activity permission. */
@@ -121,5 +124,5 @@ internal fun SensorChallenge(mission: AlarmMission, pass: () -> Unit, fallback: 
             }
         }
     }
-    TextButton(onClick = { maths = true }) { Text("Use a math challenge instead") }
+    WakrTextButton(onClick = { maths = true }) { Text("Use a math challenge instead") }
 }

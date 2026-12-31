@@ -1,5 +1,13 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrIconButton
+
+import androidx.compose.runtime.State
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.material.icons.outlined.Share
+import com.wakr.app.core.stopwatchStamp
+import com.wakr.app.ui.liquid
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,16 +99,26 @@ import com.wakr.app.ui.responsive.TwoPaneLayout
 @Composable
 fun StopwatchScreen(
     stopwatch: Stopwatch,
-    nowElapsedMillis: Long,
+    nowElapsedMillis: State<Long>,
     onToggle: () -> Unit,
     onLap: () -> Unit,
     onReset: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    val elapsed = stopwatch.elapsed(nowElapsedMillis)
-    val fastest = stopwatch.fastest
-    val slowest = stopwatch.slowest
+    val fastest = remember(stopwatch.laps) { stopwatch.fastest }
+    val slowest = remember(stopwatch.laps) { stopwatch.slowest }
+    var confirmingReset by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (confirmingReset && !stopwatch.running && stopwatch.laps.isNotEmpty()) {
+        com.wakr.app.ui.WakrAlert(onDismissRequest = { confirmingReset = false },
+            title = { Text("Reset stopwatch?") },
+            text = { Text("This will clear your recorded laps.") },
+            confirmButton = { com.wakr.app.ui.WakrTextButton(onClick = {
+                confirmingReset = false
+                onReset()
+            }) { Text("Reset") } },
+            dismissButton = { com.wakr.app.ui.WakrTextButton(onClick = { confirmingReset = false }) { Text("Cancel") } })
+    }
     val listState = rememberLazyListState()
     val view = LocalView.current
     var previousRunning by remember { mutableStateOf<Boolean?>(null) }
@@ -149,13 +167,13 @@ fun StopwatchScreen(
         } else {
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
-        onReset()
+        if (stopwatch.laps.isEmpty()) onReset() else confirmingReset = true
     }
 
     if (LocalAppWindowSizeInfo.current.isExpanded) {
         ExpandedStopwatch(
             stopwatch = stopwatch,
-            elapsedMillis = elapsed.toMillis(),
+            now = nowElapsedMillis,
             faceScale = faceScale.value,
             onToggle = onToggle,
             onLap = onLap,
@@ -177,14 +195,7 @@ fun StopwatchScreen(
             // Restore the original spring glide and overshoot on lap insertion.
             lapsAlpha.snapTo(1f)
             displayedLaps = currentLaps
-            val lapRowHeightPx = with(density) { (LAP_ROW_HEIGHT + 14.dp).toPx() }
-            listState.animateScrollBy(
-                value = lapRowHeightPx,
-                animationSpec = spring(
-                    dampingRatio = 0.68f,
-                    stiffness = 320f,
-                ),
-            )
+            if (listState.firstVisibleItemIndex > 2) listState.animateScrollToItem(2)
         } else if (currentLaps.isEmpty() && displayedLaps.isNotEmpty()) {
             // Reset: fade out lap bars while gliding scroll back up to top (item 0)
             val fadeJob = scope.launch {
@@ -215,7 +226,6 @@ fun StopwatchScreen(
     BoxWithConstraints(modifier.fillMaxSize()) {
     val availableFace = (maxHeight - contentPadding.calculateTopPadding() -
         contentPadding.calculateBottomPadding() - 228.dp).coerceAtLeast(120.dp)
-    val compactFace = maxWidth < 360.dp || density.fontScale > 1f
     FixedEdgeFadeContainer(
         topInset = contentPadding.calculateTopPadding(),
         bottomInset = contentPadding.calculateBottomPadding(),
@@ -234,21 +244,22 @@ fun StopwatchScreen(
         ) {
             item(key = "face") {
                 BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val diameter = minOf(maxWidth, STOPWATCH_FACE_SIZE, if (compactFace) availableFace else STOPWATCH_FACE_SIZE)
+                    val target = if (displayedLaps.isEmpty()) availableFace + 100.dp else availableFace
+                    val diameter = minOf(maxWidth, STOPWATCH_FACE_SIZE, target)
                     val fitScale = diameter / STOPWATCH_FACE_SIZE
-                    Box(Modifier.fillMaxWidth().height(diameter + 130.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(diameter + 32.dp), contentAlignment = Alignment.Center) {
                         Box(Modifier.requiredSize(STOPWATCH_FACE_SIZE).graphicsLayer {
                             scaleX = fitScale * faceScale.value
                             scaleY = fitScale * faceScale.value
                         }) {
-                            StopwatchFace(elapsed.toMillis(), stopwatch.running, onToggle)
+                            StopwatchFace(stopwatch, nowElapsedMillis, onToggle)
                         }
                     }
                 }
             }
             item(key = "controls") {
                 StopwatchControls(
-                    idle = !stopwatch.running && elapsed.isZero,
+                    idle = !stopwatch.running && stopwatch.accumulated.isZero,
                     running = stopwatch.running,
                     onToggle = onToggle,
                     onLap = onLap,
@@ -256,6 +267,7 @@ fun StopwatchScreen(
                 )
             }
             if (displayedLaps.isNotEmpty()) {
+                item(key = "lap-headings") { LapHeadings(displayedLaps, Modifier.padding(horizontal = 20.dp)) }
                 items(displayedLaps, key = { it.index }) { lap ->
                     Box(
                         modifier = Modifier
@@ -277,7 +289,7 @@ fun StopwatchScreen(
 @Composable
 private fun ExpandedStopwatch(
     stopwatch: Stopwatch,
-    elapsedMillis: Long,
+    now: State<Long>,
     faceScale: Float,
     onToggle: () -> Unit,
     onLap: () -> Unit,
@@ -285,7 +297,7 @@ private fun ExpandedStopwatch(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    val idle = !stopwatch.running && elapsedMillis == 0L && stopwatch.laps.isEmpty()
+    val idle = !stopwatch.running && stopwatch.accumulated.isZero && stopwatch.laps.isEmpty()
     val lapList = rememberLazyListState()
     // Arm only while empty; restored laps and later insertions keep their existing motion.
     val firstLapEntrance = remember { Animatable(if (stopwatch.laps.isEmpty()) 0f else 1f) }
@@ -344,7 +356,7 @@ private fun ExpandedStopwatch(
                             scaleY = scale * faceScale
                         },
                     ) {
-                        StopwatchFace(elapsedMillis, stopwatch.running, onToggle)
+                        StopwatchFace(stopwatch, now, onToggle)
                     }
                 }
             }
@@ -365,7 +377,7 @@ private fun ExpandedStopwatch(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (stopwatch.laps.isNotEmpty()) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                            LapHeadings(stopwatch.laps)
                         }
                         LazyColumn(
                             state = lapList,
@@ -388,7 +400,7 @@ private fun ExpandedStopwatch(
                                 }
                                 Box(placement) {
                                     Box(if (lap.index == 1) Modifier.graphicsLayer {
-                                        translationY = -LAP_ROW_HEIGHT.toPx() * (1f - firstLapEntrance.value)
+                                        translationY = -48.dp.toPx() * (1f - firstLapEntrance.value)
                                         alpha = firstLapEntrance.value.coerceIn(0f, 1f)
                                     } else Modifier) {
                                         LapRow(
@@ -480,79 +492,44 @@ private fun ExpandedStopwatchControls(
 }
 
 @Composable
-private fun StopwatchFace(elapsedMillis: Long, running: Boolean, onToggle: () -> Unit) {
-    val safeMillis = elapsedMillis.coerceAtLeast(0L)
-    val hundredths = ((safeMillis % 1000L) / 10L).toInt()
-    val minutes = (safeMillis / 60000L).toInt()
-    val seconds = ((safeMillis / 1000L) % 60L).toInt()
-    // Fluid hand rotation with smooth reset animation
-    val currentTurnFraction = ((safeMillis % 60000L) / 60000f)
-    val handTurnAnim = remember { Animatable(currentTurnFraction) }
-
-    LaunchedEffect(safeMillis, running) {
-        if (running || safeMillis > 0L) {
-            handTurnAnim.snapTo(currentTurnFraction)
-        } else {
-            // Reset: continuous 2-phase angular return with natural overshoot & settling at 12 o'clock
-            val start = (handTurnAnim.value % 1f + 1f) % 1f
-            if (start > 0.001f && start < 0.999f) {
-                val (overshootTarget, finalTarget) = if (start <= 0.5f) {
-                    Pair(-0.038f, 0.0f) // counter-clockwise return past 12 o'clock
-                } else {
-                    Pair(1.038f, 1.0f) // clockwise return past 12 o'clock
-                }
-                handTurnAnim.snapTo(start)
-
-                // Phase 1: Smooth return and controlled overshoot past 12 o'clock
-                handTurnAnim.animateTo(
-                    targetValue = overshootTarget,
-                    animationSpec = tween(
-                        durationMillis = 340,
-                        easing = FastOutSlowInEasing,
-                    ),
-                )
-
-                // Phase 2: Gentle, smooth return from overshoot to exact 12 o'clock
-                handTurnAnim.animateTo(
-                    targetValue = finalTarget,
-                    animationSpec = tween(
-                        durationMillis = 220,
-                        easing = FastOutSlowInEasing,
-                    ),
-                )
+private fun StopwatchFace(stopwatch: Stopwatch, now: State<Long>, onToggle: () -> Unit) {
+    val running = stopwatch.running
+    val base = stopwatch.accumulated.toMillis()
+    val resetHand = remember { Animatable((base % 60_000L) / 60_000f) }
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
+    // While running only the hand's draw scope and the small readout observe frame time.
+    // A pause captures the last position for the one-shot return on reset.
+    LaunchedEffect(running, base) {
+        if (!running) {
+            if (base > 0L) resetHand.snapTo((base % 60_000L) / 60_000f)
+            else {
+                val target = if (resetHand.value > .5f) 1f else 0f
+                resetHand.animateTo(target, tween(motion.duration(330)))
+                resetHand.snapTo(0f)
             }
-            handTurnAnim.snapTo(0f)
         }
     }
+    val millis = remember(stopwatch, now) {
+        { if (running) base + (now.value - stopwatch.startedAtElapsed).coerceAtLeast(0L) else base }
+    }
+    StopwatchDial(Modifier.size(STOPWATCH_FACE_SIZE), {
+        if (running) (millis() % 60_000L) / 60_000f else resetHand.value
+    }, onToggle) {
+        StopwatchReadout(millis)
+    }
+}
 
-    StopwatchDial(Modifier.size(STOPWATCH_FACE_SIZE), { handTurnAnim.value }, onToggle) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    "%02d:".format(minutes),
-                    fontFamily = ClockFace.family(opticalSize = 34f, width = 100f, weight = 500, roundness = ClockFace.ROUNDED),
-                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                    fontSize = 42.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    "%02d.%02d".format(seconds, hundredths),
-                    fontFamily = ClockFace.family(opticalSize = 34f, width = 100f, weight = 500, roundness = ClockFace.ROUNDED),
-                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                    fontSize = 42.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Text(
-                if (running) "RUNNING" else "STOPWATCH",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f),
-                letterSpacing = 1.5.sp,
-            )
-        }
+@Composable
+private fun StopwatchReadout(millis: () -> Long) {
+    val face = remember { ClockFace.family(opticalSize = 34f, width = 100f, weight = 500, roundness = ClockFace.ROUNDED) }
+    val centis by remember(millis) { derivedStateOf { millis() / 10L } }
+    val stamp = stopwatchStamp(centis * 10)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stamp.substringBefore('.'), color = MaterialTheme.colorScheme.onSurface, fontFamily = face,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            fontSize = if (stamp.length > 8) 44.sp else 54.sp, maxLines = 1)
+        Text("." + stamp.substringAfter('.'), fontFamily = face, color = MaterialTheme.colorScheme.primary,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), fontSize = 30.sp)
     }
 }
 
@@ -563,6 +540,7 @@ internal fun StopwatchDial(
     turns: () -> Float,
     onClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    countdown: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -577,11 +555,12 @@ internal fun StopwatchDial(
                 onClick = onClick,
             ))
             .clip(CircleShape)
-            .background(colors.surfaceContainerLow.copy(alpha = .96f), CircleShape)
+            .liquid(com.wakr.app.data.GlassPart.FACE, CircleShape, colors.surfaceContainerHigh,
+                classic = colors.surfaceContainerLow.copy(alpha = .96f))
             .border(1.25.dp, colors.outline.copy(alpha = if (selected) .58f else .12f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.matchParentSize()) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { }) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val scale = size.minDimension / 410f
             val radius = size.minDimension / 2f - 22f * scale
@@ -600,22 +579,30 @@ internal fun StopwatchDial(
                     cap = StrokeCap.Round,
                 )
             }
-
-            val handLength = radius - 28f * scale
-            if (handLength <= 0f) return@Canvas
-            val handAngle = turns() * (2f * Math.PI.toFloat()) - Math.PI.toFloat() / 2f
-            val tip = Offset(center.x + kotlin.math.cos(handAngle) * handLength, center.y + kotlin.math.sin(handAngle) * handLength)
-            val brush = Brush.radialGradient(
-                0f to Color.Transparent,
-                (72f * scale / handLength) to Color.Transparent,
-                (92f * scale / handLength) to colors.primary,
-                1f to colors.primary,
-                center = center,
-                radius = handLength,
-            )
-            drawLine(brush, center, tip, 2.5f * scale, StrokeCap.Round)
-            drawCircle(colors.primary, 5f * scale, tip)
         }
+        Spacer(Modifier.matchParentSize().drawWithCache {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val scale = size.minDimension / 410f
+            val radius = size.minDimension / 2f - 22f * scale
+            val handLength = (radius - 28f * scale).coerceAtLeast(1f)
+            val brush = Brush.radialGradient(
+                0f to Color.Transparent, .46f to Color.Transparent,
+                .60f to colors.primary, 1f to colors.primary, center = center, radius = handLength)
+            val ring = androidx.compose.ui.graphics.drawscope.Stroke(10f * scale, cap = StrokeCap.Round)
+            onDrawBehind {
+                val turn = turns()
+                if (countdown) {
+                    drawArc(colors.primary, -90f, (1f + turn).coerceIn(0f, 1f) * 360f, false,
+                        topLeft = center - Offset(radius, radius),
+                        size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2), style = ring)
+                } else {
+                    val angle = turn * (2f * Math.PI.toFloat()) - Math.PI.toFloat() / 2f
+                    val tip = center + Offset(kotlin.math.cos(angle), kotlin.math.sin(angle)) * handLength
+                    drawLine(brush, center, tip, 2.5f * scale, StrokeCap.Round)
+                    drawCircle(colors.primary, 5f * scale, tip)
+                }
+            }
+        })
         content()
     }
 }
@@ -825,14 +812,22 @@ private val READOUT_CAP = 66.dp
 private val GAP = 6.dp
 private val ROW_HEIGHT = 56.dp
 
-/**
- * Lap rows are deliberately shorter than a list item usually is. Every dp here buys list, and the
- * row carries three short strings (an index badge, a split and a total), none of which needs the
- * height a two-line item would. At [LAP_ROW_HEIGHT] plus [LAP_GAP] a lap costs 52 dp, so the
- * four-lap control layout shows three of them where the old 124 dp cap showed one.
- */
-private val LAP_ROW_HEIGHT = 48.dp
-private val LAP_GAP = 4.dp
+@Composable
+private fun LapHeadings(laps: List<Lap>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Lap", Modifier.weight(.85f), style = MaterialTheme.typography.labelLarge)
+        Text("Split", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        Text("Total", Modifier.weight(.75f), style = MaterialTheme.typography.labelLarge)
+        WakrIconButton(onClick = {
+            val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_TEXT, com.wakr.app.core.lapReport(laps))
+            }
+            context.startActivity(android.content.Intent.createChooser(share, "Share laps"))
+        }) { androidx.compose.material3.Icon(Icons.Outlined.Share, "Share laps") }
+    }
+}
 
 @Composable
 private fun LapRow(lap: Lap, isFastest: Boolean, isSlowest: Boolean, compact: Boolean = false) {
@@ -846,49 +841,21 @@ private fun LapRow(lap: Lap, isFastest: Boolean, isSlowest: Boolean, compact: Bo
         isSlowest -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val (m, s, cs) = lap.split.stopwatchParts()
-    val (tm, ts, tcs) = lap.total.stopwatchParts()
-
-    Surface(
-        color = Color.Transparent,
-        shape = RoundedCornerShape(percent = 50),
-        border = null,
-        shadowElevation = 0.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(LAP_ROW_HEIGHT)
-            .glass(
-                shape = RoundedCornerShape(percent = 50),
-                tint = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .76f),
-                borderAlpha = .72f,
-                shadowElevation = 0.dp,
-            ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = if (compact) 10.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
-        ) {
-            Surface(color = badge, shape = CircleShape, modifier = Modifier.size(if (compact) 24.dp else 28.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        lap.index.toString(),
-                        style = MaterialTheme.typography.labelLargeEmphasized,
-                        color = onBadge,
-                    )
-                }
-            }
-            Text(
-                "$m:$s.$cs",
-                style = if (compact) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.titleMediumEmphasized,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "$tm:$ts.$tcs",
-                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val tag = when {
+        isFastest && isSlowest -> "Tied"
+        isFastest -> "Fastest"
+        isSlowest -> "Slowest"
+        else -> null
+    }
+    val size = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(20.dp))
+        .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(.85f)) {
+            Text(lap.index.toString(), style = MaterialTheme.typography.labelLargeEmphasized)
+            if (tag != null) Text(tag, color = onBadge, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.background(badge, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp))
         }
+        Text(stopwatchStamp(lap.split.toMillis()), Modifier.weight(1f), style = size.copy(fontFeatureSettings = "tnum"))
+        Text(stopwatchStamp(lap.total.toMillis()), Modifier.weight(1f), style = size.copy(fontFeatureSettings = "tnum"))
     }
 }

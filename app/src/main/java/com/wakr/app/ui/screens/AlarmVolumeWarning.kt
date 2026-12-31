@@ -1,5 +1,7 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrOutline
+
 import android.media.AudioManager
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
@@ -13,7 +15,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,7 +119,7 @@ internal fun AlarmVolumeWarning(state: AlarmVolumeWarningState, modifier: Modifi
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.titleSmall,
             )
-            OutlinedButton(
+            WakrOutline(
                 onClick = state::fix,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onErrorContainer),
                 border = BorderStroke(1.dp, colors.onErrorContainer.copy(alpha = .6f)),

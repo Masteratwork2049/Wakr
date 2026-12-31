@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import com.wakr.app.data.WakrMotion
 import com.wakr.app.data.WakrStyle
 
+internal val LocalOriginalGlow = androidx.compose.runtime.compositionLocalOf { false }
 internal val LocalClockActive = androidx.compose.runtime.compositionLocalOf { true }
 internal val LocalWakrMotion = staticCompositionLocalOf { WakrMotion.EXPRESSIVE }
 

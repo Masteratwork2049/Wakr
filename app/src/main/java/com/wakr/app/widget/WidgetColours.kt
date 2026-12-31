@@ -22,9 +22,14 @@ import com.wakr.app.ui.theme.toAmoledBlack
  * approximation of them.
  */
 object WidgetColours {
+    // Fixed 53% smoke. The launcher composites the wallpaper, only the face fill has alpha.
+    internal const val SMOKED_FACE: Int = 0x88101412.toInt()
 
     fun resolve(context: Context, config: WidgetConfig, appSettings: ClockSettings): FaceRenderer.Colours {
+        val smoked = config.type == com.wakr.app.data.WidgetType.ANALOG &&
+            config.faceFill == com.wakr.app.data.FaceFill.SMOKED
         val dark = when {
+            smoked -> true
             config.colour == ColourSource.FOLLOW_APP -> when (appSettings.theme.darkMode) {
                 DarkMode.SYSTEM -> systemDark(context)
                 DarkMode.LIGHT -> false
@@ -34,6 +39,10 @@ object WidgetColours {
         }
 
         val base: ColorScheme = when {
+            config.colour == ColourSource.FIRST_LIGHT ->
+                com.wakr.app.ui.theme.wakrScheme(com.wakr.app.data.WakrStyle.FIRST_LIGHT, dark)
+            config.colour == ColourSource.MONOCHROME ->
+                com.wakr.app.ui.theme.wakrScheme(com.wakr.app.data.WakrStyle.MONOCHROME, dark)
             config.colour == ColourSource.FOLLOW_APP -> {
                 val t = appSettings.theme
                 if (t.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -78,14 +87,14 @@ object WidgetColours {
         // The minor indices drop to `onSurfaceVariant` so a dial with four numerals and eight dots
         // reads as two levels rather than twelve equal marks.
         return FaceRenderer.Colours(
-            face = scheme.surfaceContainerHigh.toArgb(),
+            face = if (smoked) SMOKED_FACE else scheme.surfaceContainerHigh.toArgb(),
             onFace = scheme.onSurface.toArgb(),
             minor = scheme.onSurfaceVariant.toArgb(),
             outline = scheme.outlineVariant.toArgb(),
             accent = primaryAccent,
-            hourHand = primaryAccent,
-            minuteHand = scheme.tertiary.toArgb(),
-            secondHand = config.analogSecondHandColor?.toInt() ?: scheme.secondary.toArgb(),
+            hourHand = if (smoked && config.analogPrimaryColor == null) scheme.onSurface.toArgb() else primaryAccent,
+            minuteHand = if (smoked) scheme.onSurface.toArgb() else scheme.tertiary.toArgb(),
+            secondHand = config.analogSecondHandColor?.toInt() ?: if (smoked) primaryAccent else scheme.secondary.toArgb(),
             // Neutral, because the pin sits on top of all three hands and matching any one of them
             // would make that hand look severed at the centre.
             pin = scheme.onSurface.toArgb(),

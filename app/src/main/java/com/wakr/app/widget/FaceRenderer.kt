@@ -76,7 +76,7 @@ object FaceRenderer {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         when (config.faceFill) {
             FaceFill.NONE -> Unit
-            FaceFill.CONTAINER -> {
+            FaceFill.CONTAINER, FaceFill.SMOKED -> {
                 fill.color = colours.face
                 canvas.drawPath(path, fill)
             }

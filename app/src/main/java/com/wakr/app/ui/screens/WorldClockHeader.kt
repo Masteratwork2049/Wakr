@@ -1,5 +1,7 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.liquid
+
 import android.animation.ValueAnimator
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -82,7 +84,8 @@ internal fun worldClockDetailsHeight(city: WorldCity, now: Long, width: Dp): Dp 
 internal fun WorldClockHeader(city: WorldCity, now: Long, dialSize: Dp, collapse: Float, detailsHeight: Dp = 100.dp) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val local = city.timeAt(now)
-    val use24h = rememberSystem24HourFormat()
+    val use24h = world24Hour()
+    val showSeconds = LocalWorldOptions.current.showSeconds
     val primary = MaterialTheme.colorScheme.primary
     val foreground = MaterialTheme.colorScheme.onSurface
     val description = local.format(DateTimeFormatter.ofPattern("zzzz · EEE, d MMM", locale))
@@ -104,7 +107,7 @@ internal fun WorldClockHeader(city: WorldCity, now: Long, dialSize: Dp, collapse
             BoxWithConstraints {
                 val size = minOf(52f, maxWidth.value / if (use24h) 5.2f else 6.6f).sp
                 val hours = local.format(DateTimeFormatter.ofPattern(if (use24h) "HH" else "hh"))
-                val remainder = local.format(DateTimeFormatter.ofPattern(":mm:ss"))
+                val remainder = local.format(DateTimeFormatter.ofPattern(if (showSeconds) ":mm:ss" else ":mm"))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     WorldClockDigitalReadout(hours + remainder, city.zone.id,
                         foreground, primary, modifier = Modifier.weight(1f))
@@ -170,7 +173,8 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
     val numeralStyle = MaterialTheme.typography.titleMedium.copy(color = ink, fontWeight = FontWeight.Medium)
     val labels = remember(measurer, numeralStyle) { (1..12).map { measurer.measure(it.toString(), numeralStyle) } }
     val semanticTime = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("h:mm:ss a"))
-    Box(modifier.clockLighting(accent, dark).semantics { contentDescription = "Analogue clock, $semanticTime" }) {
+    val glassFace = com.wakr.app.ui.LocalGlass.current.applies(com.wakr.app.data.GlassPart.FACE)
+    Box(modifier.clockLighting(accent, dark).liquid(com.wakr.app.data.GlassPart.FACE, base = face).semantics { contentDescription = "Analogue clock, $semanticTime" }) {
         // Keep the dial in its own display list. Only the hands observe the frame clock.
         Canvas(Modifier.matchParentSize().graphicsLayer {}) {
             val r = size.minDimension / 2f - 4.dp.toPx()
@@ -179,7 +183,7 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
                 val a = (degrees - 90f) * PI.toFloat() / 180f
                 return center + Offset(cos(a), sin(a)) * radius
             }
-            drawCircle(face, r)
+            if (!glassFace) drawCircle(face, r)
             drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) .015f else .22f), Color.Transparent),
                 center - Offset(r * .30f, r * .45f), r * 1.5f), r)
             drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .12f else .95f),
@@ -217,7 +221,8 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
             val secondAngle = (t.second + t.nano / 1_000_000_000f) * 6f
             val end = point(secondAngle, r * .84f)
             val start = point(secondAngle + 180f, r * .14f)
-            for (width in listOf(9f, 5f)) drawLine(accent.copy(alpha = .045f), start, end, width.dp.toPx(), StrokeCap.Round)
+            drawLine(accent.copy(alpha = .045f), start, end, 9.dp.toPx(), StrokeCap.Round)
+            drawLine(accent.copy(alpha = .045f), start, end, 5.dp.toPx(), StrokeCap.Round)
             drawLine(accent, start, end, 1.5.dp.toPx(), StrokeCap.Round)
             drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .35f), Color.Transparent), center, 15.dp.toPx()), 15.dp.toPx())
             drawCircle(accent, 5.dp.toPx())

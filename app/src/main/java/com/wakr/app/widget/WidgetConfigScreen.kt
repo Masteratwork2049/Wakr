@@ -1,7 +1,13 @@
 package com.wakr.app.widget
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.WakrSwitch
+import com.wakr.app.ui.WakrIconButton
+
+import com.wakr.app.ui.liquid
+
 import android.annotation.SuppressLint
-import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -64,15 +70,11 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -232,16 +234,14 @@ fun WidgetConfigScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onCancel) {
+                WakrIconButton(onClick = onCancel) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Text(
                     text = "Edit widget",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 )
-                IconButton(onClick = onCancel) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Delete widget")
-                }
+                Spacer(Modifier.size(48.dp))
             }
 
             // Animated Type Segmented Switcher: [ Analog | Digital ]
@@ -268,7 +268,8 @@ fun WidgetConfigScreen(
                         .fillMaxSize()
                         .align(BiasAlignment(alignmentBias, 0f))
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF2170E8)),
+                        .liquid(com.wakr.app.data.GlassPart.CONTROLS, CircleShape, MaterialTheme.colorScheme.primary,
+                            classic = MaterialTheme.colorScheme.primary, bright = true),
                 )
 
                 // Foreground clickable labels
@@ -288,7 +289,7 @@ fun WidgetConfigScreen(
                         Text(
                             text = "Analog",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = if (!isDigital) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (!isDigital) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
@@ -303,7 +304,7 @@ fun WidgetConfigScreen(
                         Text(
                             text = "Digital",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = if (isDigital) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isDigital) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -333,6 +334,13 @@ fun WidgetConfigScreen(
                         .verticalScroll(mainScrollState),
                 ) {
                     Spacer(Modifier.height(8.dp))
+                    QuickWidgetStyle(config) { config = it }
+                    var advanced by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    com.wakr.app.ui.WakrTextButton(onClick = { advanced = !advanced },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
+                        Text(if (advanced) "Hide advanced options" else "Advanced options")
+                    }
+                    if (advanced)
                     AnimatedContent(
                         targetState = config.type,
                         transitionSpec = {
@@ -383,9 +391,9 @@ fun WidgetConfigScreen(
             }
 
             // Primary Save Pill Button
-            Button(
+            WakrButton(
                 onClick = { onSave(config) },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2170E8)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -395,7 +403,7 @@ fun WidgetConfigScreen(
                 Text(
                     text = if (isNew) "Add widget" else "Save",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
         }
@@ -426,7 +434,7 @@ private fun TypefaceChooserCardRow(
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(
                     width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) Color(0xFF2170E8) else MaterialTheme.colorScheme.outlineVariant,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                 ),
                 modifier = Modifier
                     .width(108.dp)
@@ -445,7 +453,7 @@ private fun TypefaceChooserCardRow(
                             fontFamily = fontFam,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = if (selected) Color(0xFF2170E8) else MaterialTheme.colorScheme.onSurface,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
                     Text(
@@ -520,7 +528,7 @@ private fun DigitalControls(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Color(0xFF2170E8) else MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .weight(1f)
                         .height(72.dp)
@@ -540,7 +548,7 @@ private fun DigitalControls(
                                 else -> "08:30"
                             },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (selected) Color(0xFF2170E8) else MaterialTheme.colorScheme.onSurface,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = layout.label,
@@ -596,25 +604,6 @@ private fun DigitalControls(
             )
         }
 
-        SectionHeader("Background")
-        OptionGroupSimple(
-            value = config.digitalBackground,
-            options = listOf(DigitalBackground.NONE, DigitalBackground.FILLED),
-            optionLabel = {
-                when (it) {
-                    DigitalBackground.NONE -> "None"
-                    else -> "Filled"
-                }
-            },
-            onSelect = { onUpdate(config.copy(digitalBackground = it)) },
-        )
-
-        ControlSwitchRow(
-            title = "Date",
-            checked = config.showDate,
-            onChange = { onUpdate(config.copy(showDate = it)) },
-        )
-
         ControlSwitchRow(
             title = "Day",
             checked = config.showDayOfWeek,
@@ -665,7 +654,7 @@ private fun DigitalControls(
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = if (showAdvancedColors) "Collapse" else "Expand",
-                    tint = Color(0xFF2170E8),
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(22.dp)
                         .graphicsLayer { rotationZ = chevronRotation },
@@ -793,7 +782,7 @@ private fun CustomColorPickerDialog(
     }
     var isHexValid by remember { mutableStateOf(true) }
 
-    AlertDialog(
+    WakrAlert(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -886,6 +875,7 @@ private fun CustomColorPickerDialog(
                         .height(28.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                        .liquid(com.wakr.app.data.GlassPart.CONTROLS, RoundedCornerShape(14.dp), edgeOnly = true)
                         .pointerInput(Unit) {
                             detectTapGestures { offset ->
                                 hue = (offset.x / size.width * 360f).coerceIn(0f, 360f)
@@ -951,12 +941,12 @@ private fun CustomColorPickerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onColorConfirmed(currentColor); onDismiss() }) {
+            WakrButton(onClick = { onColorConfirmed(currentColor); onDismiss() }) {
                 Text("Apply")
             }
         },
         dismissButton = {
-            Button(
+            WakrButton(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1034,7 +1024,7 @@ private fun ColourSwatchRowWithCustom(
             Icon(
                 imageVector = Icons.Outlined.Palette,
                 contentDescription = "Custom colour",
-                tint = if (isCustomSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isCustomSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1062,14 +1052,6 @@ private fun AnalogControls(
                 }
             },
             onSelect = { onUpdate(config.copy(shape = it)) },
-        )
-
-        SectionHeader("Background")
-        OptionGroupSimple(
-            value = config.faceFill,
-            options = FaceFill.entries,
-            optionLabel = { it.label },
-            onSelect = { onUpdate(config.copy(faceFill = it)) },
         )
 
         val currentAnalogMainColor = config.analogPrimaryColor
@@ -1281,10 +1263,9 @@ private fun DigitalPreview(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val wallpaper = rememberWallpaperBitmap()
     val isDark = isSystemInDarkTheme()
 
-    val colours = remember(settings, config.colour, config.palette, config.swatch) {
+    val colours = remember(settings, config) {
         WidgetColours.resolve(context, config, settings)
     }
 
@@ -1321,26 +1302,7 @@ private fun DigitalPreview(
             .clip(RoundedCornerShape(28.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        // Persistent Wallpaper / Gradient Card Background - NEVER flashes white!
-        if (wallpaper != null) {
-            Image(
-                bitmap = wallpaper,
-                contentDescription = "Wallpaper",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            val gradientColors = if (isDark) {
-                listOf(Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF111827))
-            } else {
-                listOf(Color(0xFFC7D9FA), Color(0xFFE2D9F3), Color(0xFFE5ECF6))
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.linearGradient(gradientColors)),
-            )
-        }
+        SampleBackdrop()
 
         Surface(
             shape = RoundedCornerShape(28.dp),
@@ -1571,7 +1533,6 @@ private fun AnalogPreview(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val wallpaper = rememberWallpaperBitmap()
     val isDark = isSystemInDarkTheme()
 
     Box(
@@ -1582,31 +1543,14 @@ private fun AnalogPreview(
             .clip(RoundedCornerShape(28.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        // Persistent Wallpaper / Gradient Card Background - NEVER flashes white!
-        if (wallpaper != null) {
-            Image(
-                bitmap = wallpaper,
-                contentDescription = "Wallpaper",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            val gradientColors = if (isDark) {
-                listOf(Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF111827))
-            } else {
-                listOf(Color(0xFFC7D9FA), Color(0xFFE2D9F3), Color(0xFFE5ECF6))
+        SampleBackdrop()
+        val px = with(density) { 220.dp.roundToPx() }
+        val rendered by androidx.compose.runtime.produceState<Bitmap?>(null, config, settings, px) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                renderStill(context, config, settings, px, px)
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.linearGradient(gradientColors)),
-            )
         }
-
-        val bitmap: Bitmap = remember(config, settings, density) {
-            val px = with(density) { 360.dp.toPx() }.toInt()
-            renderStill(context, config, settings, px, px)
-        }
+        val bitmap = rendered ?: return@Box
 
         Box(
             modifier = Modifier
@@ -1740,6 +1684,16 @@ private fun renderStill(
     hand(config.hourHand, colours.hourHand, DialGeometry.HOUR_LENGTH, DialGeometry.HOUR_WIDTH, DialGeometry.HOUR_TAIL, 50.75f)
     hand(config.minuteHand, colours.minuteHand, DialGeometry.MINUTE_LENGTH, DialGeometry.MINUTE_WIDTH, DialGeometry.MINUTE_TAIL, 9f)
     hand(config.secondHand, colours.secondHand, DialGeometry.SECOND_LENGTH, DialGeometry.SECOND_WIDTH, DialGeometry.SECOND_TAIL, 35f)
+    if (config.date != DateMode.NONE) {
+        val r = face.rMin
+        val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colours.minor
+            textSize = r * .14f
+            textAlign = Paint.Align.CENTER
+        }
+        val x = if (config.date == DateMode.FULL) face.cx else face.cx + .39f * r
+        canvas.drawText(java.time.LocalDate.now().dayOfMonth.toString(), x, face.cy + .44f * r, datePaint)
+    }
     if (config.centrePin) {
         canvas.drawCircle(
             face.cx, face.cy, DialGeometry.PIN_DIAMETER * face.rMin / 2f,
@@ -1750,7 +1704,7 @@ private fun renderStill(
 }
 
 @Composable
-private fun <T> OptionGroupSimple(
+internal fun <T> OptionGroupSimple(
     value: T,
     options: List<T>,
     optionLabel: (T) -> String,
@@ -1778,7 +1732,8 @@ private fun <T> OptionGroupSimple(
                 .fillMaxSize()
                 .align(BiasAlignment(alignmentBias, 0f))
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF2170E8)),
+                .liquid(com.wakr.app.data.GlassPart.CONTROLS, CircleShape, MaterialTheme.colorScheme.primary,
+                            classic = MaterialTheme.colorScheme.primary, bright = true),
         )
 
         Row(
@@ -1799,7 +1754,7 @@ private fun <T> OptionGroupSimple(
                     Text(
                         text = optionLabel(option),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1810,7 +1765,7 @@ private fun <T> OptionGroupSimple(
 }
 
 @Composable
-private fun ControlSwitchRow(
+internal fun ControlSwitchRow(
     title: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
@@ -1827,7 +1782,7 @@ private fun ControlSwitchRow(
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Switch(
+        WakrSwitch(
             checked = checked,
             onCheckedChange = onChange,
         )
@@ -1835,27 +1790,11 @@ private fun ControlSwitchRow(
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+internal fun SectionHeader(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 4.dp),
     )
-}
-
-@SuppressLint("MissingPermission")
-@Composable
-private fun rememberWallpaperBitmap(): ImageBitmap? {
-    val context = LocalContext.current
-    return remember {
-        try {
-            val wallpaperManager = WallpaperManager.getInstance(context)
-            @Suppress("MissingPermission")
-            val drawable = wallpaperManager.drawable
-            drawable?.toBitmap()?.asImageBitmap()
-        } catch (e: Exception) {
-            null
-        }
-    }
 }

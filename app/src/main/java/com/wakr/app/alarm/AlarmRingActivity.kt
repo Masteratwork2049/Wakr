@@ -1,5 +1,8 @@
 package com.wakr.app.alarm
 
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrOutline
+
 import android.app.PendingIntent
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.unit.sp
@@ -29,7 +32,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.Icons
@@ -253,7 +255,7 @@ class AlarmRingActivity : ComponentActivity() {
                                     ) {
                                         if (mission == null) {
                                             Text("Unlock the phone to continue your wake-up mission.")
-                                            OutlinedButton(onClick = {
+                                            WakrOutline(onClick = {
                                                 getSystemService(android.app.KeyguardManager::class.java)
                                                     .requestDismissKeyguard(this@AlarmRingActivity, null)
                                             }) { Text("Unlock phone") }
@@ -464,7 +466,7 @@ internal fun AlarmSoundActions(muteControl: MuteControl?, onMute: () -> Unit, on
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (muteControl != null) androidx.compose.material3.TextButton(
+        if (muteControl != null) WakrTextButton(
             enabled = muteControl.enabled, onClick = onMute, modifier = Modifier.weight(1f).heightIn(min = 54.dp)
         ) { Text(muteControl.label, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
         if (onEmergency != null) Box(Modifier.weight(1f)) { EmergencyStopButton(onEmergency) }

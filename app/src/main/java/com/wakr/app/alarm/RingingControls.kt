@@ -1,5 +1,10 @@
 package com.wakr.app.alarm
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+
 import android.os.SystemClock
 import androidx.compose.material.icons.outlined.MedicalServices
 import androidx.compose.ui.draw.drawBehind
@@ -44,9 +49,9 @@ internal fun RingActionPill(
         center = it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f))
     }
     val onClick = { onAction(center) }
-    if (primary) Button(onClick = onClick, enabled = enabled, modifier = modifier) {
+    if (primary) WakrButton(onClick = onClick, enabled = enabled, modifier = modifier) {
         RingPillLabel(icon, title, LocalContentColor.current)
-    } else FilledTonalButton(
+    } else WakrTonalButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
@@ -127,7 +132,7 @@ internal fun EmergencyStopButton(onStop: (Offset) -> Unit) {
     if (showAccessibleConfirmation) {
         var progress by remember { mutableFloatStateOf(0f) }
         LaunchedEffect(Unit) { waitForEmergencyHold { progress = it } }
-        AlertDialog(
+        WakrAlert(
             onDismissRequest = { showAccessibleConfirmation = false },
             title = { Text("Emergency stop?") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -135,11 +140,11 @@ internal fun EmergencyStopButton(onStop: (Offset) -> Unit) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             } },
             confirmButton = {
-                TextButton(enabled = progress >= 1f, onClick = { showAccessibleConfirmation = false; finish(center) }) {
+                WakrTextButton(enabled = progress >= 1f, onClick = { showAccessibleConfirmation = false; finish(center) }) {
                     Text("Stop alarm")
                 }
             },
-            dismissButton = { TextButton(onClick = { showAccessibleConfirmation = false }) { Text("Cancel") } },
+            dismissButton = { WakrTextButton(onClick = { showAccessibleConfirmation = false }) { Text("Cancel") } },
         )
     }
 }

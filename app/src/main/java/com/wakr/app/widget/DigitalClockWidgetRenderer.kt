@@ -42,16 +42,14 @@ object DigitalClockWidgetRenderer {
         val options = manager.getAppWidgetOptions(appWidgetId)
 
         val views = try {
-            build(context, config, settings, options)
+            build(context, config, settings, options, appWidgetId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             // Font/artwork failures must not leave a new widget blank or displaying stale time.
             android.util.Log.e("DigitalClockWidget", "Rendering native clock fallback", error)
             RemoteViews(context.packageName, R.layout.widget_digital_initial).apply {
-                setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(
-                    context, 0, Intent(context, MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                WidgetEntryPoints.bindClock(context, this, appWidgetId)
             }
         }
         manager.updateAppWidget(appWidgetId, views)
@@ -62,6 +60,7 @@ object DigitalClockWidgetRenderer {
         config: WidgetConfig,
         settings: ClockSettings,
         options: Bundle,
+        widgetId: Int,
     ): RemoteViews {
         val density = context.resources.displayMetrics.density
         fun px(dp: Int) = (dp * density).roundToInt().coerceAtLeast(1)
@@ -77,7 +76,7 @@ object DigitalClockWidgetRenderer {
 
         if (sizes.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val map = sizes.associateWith { size ->
-                one(context, config, settings, px(size.width.roundToInt()), px(size.height.roundToInt()))
+                one(context, config, settings, widgetId, px(size.width.roundToInt()), px(size.height.roundToInt()))
             }
             return RemoteViews(map)
         }
@@ -86,8 +85,8 @@ object DigitalClockWidgetRenderer {
         val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
         val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 70)
         val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
-        val portrait = one(context, config, settings, px(minW), px(maxH))
-        val landscape = one(context, config, settings, px(maxW), px(minH))
+        val portrait = one(context, config, settings, widgetId, px(minW), px(maxH))
+        val landscape = one(context, config, settings, widgetId, px(maxW), px(minH))
         return RemoteViews(landscape, portrait)
     }
 
@@ -95,6 +94,7 @@ object DigitalClockWidgetRenderer {
         context: Context,
         config: WidgetConfig,
         settings: ClockSettings,
+        widgetId: Int,
         w: Int,
         h: Int,
     ): RemoteViews {
@@ -110,15 +110,7 @@ object DigitalClockWidgetRenderer {
         val bmp = renderDigitalBitmap(context, config, colours, w, h, views, timePaint, datePaint, profile)
         views.setImageViewIcon(R.id.background_shape, bmp.toIcon())
 
-        views.setOnClickPendingIntent(
-            android.R.id.background,
-            PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            ),
-        )
+        WidgetEntryPoints.bindClock(context, views, widgetId)
 
         return views
     }

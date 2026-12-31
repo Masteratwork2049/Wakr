@@ -1,5 +1,8 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTextButton
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,10 +10,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,9 +67,9 @@ fun AboutRows() {
     )
 
     open?.let { page ->
-        AlertDialog(
+        WakrAlert(
             onDismissRequest = { open = null },
-            confirmButton = { TextButton(onClick = { open = null }) { Text("Close") } },
+            confirmButton = { WakrTextButton(onClick = { open = null }) { Text("Close") } },
             title = { Text(page.title) },
             text = {
                 Column(

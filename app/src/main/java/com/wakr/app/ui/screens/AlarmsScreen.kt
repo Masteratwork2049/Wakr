@@ -1,5 +1,12 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrSwitch
+import com.wakr.app.ui.WakrSheet
+import com.wakr.app.ui.WakrIconButton
+
+import com.wakr.app.data.GlassPart
+import com.wakr.app.ui.liquid
+
 
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
@@ -64,7 +71,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,8 +97,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -757,10 +761,15 @@ private fun AlarmTile(
     // animation frame also invalidates the measured clock and day labels.
     val weight = if (armed) ClockFace.WEIGHT_ON else ClockFace.WEIGHT_OFF
     val ink = if (armed) colors.onSurface else colors.onSurfaceVariant.copy(alpha = .78f)
+    val pane = com.wakr.app.ui.LocalGlass.current
     val activeColor = when {
         selected || next -> colors.primaryContainer
+        pane.applies(GlassPart.ACTIVE) -> androidx.compose.ui.graphics.lerp(
+            colors.surfaceContainerHigh, colors.primary, .16f * pane.tint / 100f)
         else -> colors.surfaceContainerHigh
-    }
+    }.copy(alpha = if (pane.applies(GlassPart.ACTIVE)) .54f + .46f * pane.frost / 100f else 1f)
+    val restingColor = colors.surfaceContainer.copy(alpha =
+        if (pane.applies(GlassPart.INACTIVE)) .58f + .42f * pane.frost / 100f else 1f)
     val fill = androidx.compose.animation.core.animateFloatAsState(
         if (armed || selected) 1f else 0f, animationSpec = tween(motion.duration(230)), label = "Arm alarm")
     val use24h = com.wakr.app.ui.LocalAlarmCards24Hour.current
@@ -786,7 +795,7 @@ private fun AlarmTile(
             .clip(shape)
             .drawBehind {
                 val p = fill.value
-                if (p < 1f) drawRect(colors.surfaceContainer)
+                if (p < 1f) drawRect(restingColor)
                 if (p >= 1f) drawRect(activeColor)
                 else if (p > 0f) {
                     val insetX = 38.dp.toPx()
@@ -796,6 +805,8 @@ private fun AlarmTile(
                         center = androidx.compose.ui.geometry.Offset(x, y))
                 }
             }
+            .liquid(if (armed) GlassPart.ACTIVE else GlassPart.INACTIVE, shape,
+                if (armed) activeColor else colors.surfaceContainer, edgeOnly = true)
             .combinedClickable(
                 onClick = {
                     if (inSelectionMode) {
@@ -824,7 +835,7 @@ private fun AlarmTile(
             },
     ) {
             val toggle: @Composable () -> Unit = {
-                Switch(
+                WakrSwitch(
                     checked = switchedOn,
                     modifier = Modifier.graphicsLayer {
                         if (windowExpanded) {
@@ -989,7 +1000,7 @@ fun SelectionToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        IconButton(onClick = onClearSelection) {
+        WakrIconButton(onClick = onClearSelection) {
             Icon(
                 Icons.Rounded.Close,
                 contentDescription = "Clear selection",
@@ -1007,20 +1018,20 @@ fun SelectionToolbar(
         )
 
         val actionColor = MaterialTheme.colorScheme.onPrimaryContainer
-        if (onSelectAll != null) IconButton(onClick = onSelectAll,
+        if (onSelectAll != null) WakrIconButton(onClick = onSelectAll,
             modifier = Modifier.semantics { contentDescription = "Select all" },
         ) {
             SelectAllIcon(actionColor)
         }
 
-        if (onGroup != null) IconButton(onClick = onGroup) {
+        if (onGroup != null) WakrIconButton(onClick = onGroup) {
             Icon(Icons.Outlined.Folder, contentDescription = "Add to group", tint = actionColor)
         }
-        if (onDuplicate != null) IconButton(onClick = onDuplicate) {
+        if (onDuplicate != null) WakrIconButton(onClick = onDuplicate) {
             Icon(Icons.Outlined.ContentCopy, contentDescription = "Duplicate selected alarms", tint = actionColor)
         }
 
-        IconButton(onClick = onDeleteClick) {
+        WakrIconButton(onClick = onDeleteClick) {
             Icon(
                 Icons.Outlined.Delete,
                 contentDescription = deleteDescription,
@@ -1075,7 +1086,7 @@ internal fun DeleteItemsConfirmationSheet(
         }
     }
 
-    ModalBottomSheet(
+    WakrSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

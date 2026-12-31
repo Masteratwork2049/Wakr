@@ -44,7 +44,18 @@ data class TimerSettings(
     val vibrate: Boolean = true,
     /** Presets are stored as total seconds, in the order shown on the timer page. */
     val presets: List<Int> = DEFAULT_TIMER_PRESETS,
+    val names: List<String> = List(DEFAULT_TIMER_PRESETS.size) { "" },
 )
+
+internal fun TimerSettings.editPreset(slot: Int, seconds: Int, name: String): TimerSettings {
+    if (slot !in DEFAULT_TIMER_PRESETS.indices || seconds !in 1..86399) return this
+    return copy(
+        presets = normalizedTimerPresets(presets).mapIndexed { i, old -> if (i == slot) seconds else old },
+        names = DEFAULT_TIMER_PRESETS.indices.map { i ->
+            if (i == slot) name.trim().take(30) else names.getOrNull(i).orEmpty()
+        },
+    )
+}
 
 val DEFAULT_TIMER_PRESETS: List<Int> = listOf(60, 120, 300, 600, 900, 1800)
 
@@ -81,6 +92,7 @@ data class ThemeSettings(
     val amoledBlack: Boolean = true,
     val style: WakrStyle = WakrStyle.FIRST_LIGHT,
     val motion: WakrMotion = WakrMotion.EXPRESSIVE,
+    val glass: GlassSettings = GlassSettings(),
 )
 
 enum class DarkMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }

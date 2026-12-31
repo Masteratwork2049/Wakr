@@ -1,5 +1,8 @@
 package com.wakr.app.ui.missions
 
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,7 +44,7 @@ internal fun ScanMission(onUnavailable: (() -> Unit)? = null, onScan: (String) -
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     if (!granted) {
         MissionScannerPrompt(Icons.Outlined.QrCodeScanner, "Camera access is required to scan a code.")
-        FilledTonalButton(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Allow camera access") }
+        WakrTonalButton(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Allow camera access") }
         ScannerFallback(onUnavailable)
         return
     }
@@ -129,5 +132,5 @@ internal fun MissionScannerPrompt(icon: ImageVector, instruction: String) {
 
 @Composable
 private fun ScannerFallback(onUnavailable: (() -> Unit)?) {
-    if (onUnavailable != null) TextButton(onClick = onUnavailable) { Text("Solve a math challenge") }
+    if (onUnavailable != null) WakrTextButton(onClick = onUnavailable) { Text("Solve a math challenge") }
 }

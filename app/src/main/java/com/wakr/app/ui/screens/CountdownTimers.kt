@@ -1,5 +1,11 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrOutline
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -8,14 +14,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -42,11 +43,11 @@ import java.util.Locale
 internal fun CountdownTimers(
     timers: List<ClockTimer>,
     now: State<Long>,
-    presets: List<Int>,
+    presets: com.wakr.app.data.TimerSettings,
     onPreset: (Int) -> Unit,
-    onEditPreset: (Int, Int) -> Unit,
+    onEditPreset: (Int, Int, String) -> Unit,
     onPauseResume: (Long) -> Unit,
-    onAddTen: (Long) -> Unit,
+    onExtend: (Long, Long) -> Unit,
     onCancel: (Long) -> Unit,
     onRename: (Long, String) -> Unit,
     modifier: Modifier,
@@ -73,10 +74,16 @@ internal fun CountdownTimers(
     }
 
     BoxWithConstraints(modifier) {
-        val controlsMaxHeight = maxHeight * .72f
-        val wideControls = maxWidth >= 400.dp
+        val controlsMaxHeight = maxHeight * .69f
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            CountdownDialLayout(timers, now, selected.id, { selectedId = it }, Modifier.weight(1f))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val diameter = minOf(maxHeight, maxWidth, 410.dp).coerceAtLeast(1.dp)
+                StopwatchDial(modifier = Modifier.size(diameter),
+                    turns = { selected.dialTurns(now.value) },
+                    onClick = { editingId = selected.id }, selected = true, countdown = true) {
+                    TimerReadout(selected, now, diameter)
+                }
+            }
             Column(
                 Modifier.widthIn(max = 510.dp).fillMaxWidth().heightIn(max = controlsMaxHeight)
                     .verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 8.dp),
@@ -86,44 +93,36 @@ internal fun CountdownTimers(
                     selected.state == TimerState.FINISHED ||
                         selected.state == TimerState.RUNNING && selected.remaining(now.value).isZero
                 } }
-                Crossfade(selected.label, animationSpec = tween(220), label = "Selected timer name") { name ->
-                    Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(selected.label.ifBlank { "Timer" }, Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    WakrTextButton(onClick = { editingId = selected.id }) { Text("Rename") }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (finished) {
-                        Button(onClick = { onCancel(selected.id) }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
-                    } else {
-                        FilledTonalButton(onClick = { onPauseResume(selected.id) }, modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text(if (selected.state == TimerState.RUNNING) "Pause" else "Resume", maxLines = 1)
-                        }
-                        OutlinedButton(onClick = { onAddTen(selected.id) }, modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 4.dp)) { Text("+10 s", maxLines = 1) }
-                        OutlinedButton(onClick = { onCancel(selected.id) }, modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Cancel", maxLines = 1) }
-                    }
-                }
-                val presetRow: @Composable () -> Unit = {
-                    Presets(presets, { if (hasRoom) onPreset(it) }, onEditPreset, compact = true)
-                }
-                val nameAndAdd: @Composable () -> Unit = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { editingId = selected.id }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Edit name")
-                        }
-                        OutlinedButton(onClick = { adding = true }, enabled = hasRoom, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (hasRoom) "Add timer" else "Add timer · 4 of 4")
-                        }
-                    }
-                }
-                if (wideControls) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f).align(Alignment.CenterVertically)) { presetRow() }
-                        Box(Modifier.width(170.dp)) { nameAndAdd() }
-                    }
+                if (finished) {
+                    WakrButton(onClick = { onCancel(selected.id) }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
                 } else {
-                    presetRow()
-                    nameAndAdd()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WakrTonalButton(onClick = { onExtend(selected.id, 10L) }, modifier = Modifier.weight(1f)) { Text("+10 sec") }
+                        WakrTonalButton(onClick = { onExtend(selected.id, 60L) }, modifier = Modifier.weight(1f)) { Text("+1 min") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WakrButton(onClick = { onPauseResume(selected.id) }, modifier = Modifier.weight(1f)) {
+                            Text(if (selected.state == TimerState.RUNNING) "Pause" else "Resume")
+                        }
+                        WakrOutline(onClick = { onCancel(selected.id) }, modifier = Modifier.weight(1f)) { Text("Stop") }
+                    }
+                }
+                timers.filterNot { it.id == selected.id }.forEach { other ->
+                    key(other.id) {
+                        WakrTonalButton(onClick = { selectedId = other.id }, modifier = Modifier.fillMaxWidth()) {
+                            Text(other.label.ifBlank { "Timer" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            OtherCountdown(other, now)
+                        }
+                    }
+                }
+                if (hasRoom) {
+                    WakrOutline(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("+ New timer") }
+                    Presets(presets, onPreset, onEditPreset, compact = true)
                 }
             }
         }
@@ -133,7 +132,7 @@ internal fun CountdownTimers(
 @Composable
 private fun EditTimerNameDialog(timer: ClockTimer, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by rememberSaveable(timer.id) { mutableStateOf(if (timer.usesDefaultLabel) "" else timer.label) }
-    AlertDialog(
+    WakrAlert(
         onDismissRequest = onDismiss,
         modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp).fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -150,80 +149,26 @@ private fun EditTimerNameDialog(timer: ClockTimer, onDismiss: () -> Unit, onSave
                 Text("Leave blank to use the timer number.", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { WakrTextButton(onClick = { onSave(name) }) { Text("Save") } },
+        dismissButton = { WakrTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
 @Composable
-private fun CountdownDialLayout(
-    timers: List<ClockTimer>,
-    now: State<Long>,
-    selectedId: Long,
-    onSelect: (Long) -> Unit,
-    modifier: Modifier,
-) {
-    BoxWithConstraints(modifier.fillMaxWidth().padding(top = 8.dp).clipToBounds()) {
-        val rows = if (timers.size <= 2) 1 else 2
-        val columns = if (timers.size == 1) 1 else 2
-        val gap = minOf(12.dp, maxWidth / 8, maxHeight / 8)
-        val faceSize = minOf(410.dp, (maxWidth - gap * (columns - 1)) / columns,
-            (maxHeight - gap * (rows - 1)) / rows).coerceAtLeast(0.dp)
-        if (faceSize <= 0.dp) return@BoxWithConstraints
-        val centerX = (maxWidth - faceSize) / 2
-        val rowTop = (maxHeight - faceSize * rows - gap * (rows - 1)) / 2
-        val motion = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.unit.Dp>()
-        timers.forEachIndexed { index, timer ->
-            key(timer.id) {
-                val centered = columns == 1 || timers.size == 3 && index == 2
-                val targetX = if (centered) centerX else centerX + (faceSize + gap) / 2 * if (index % 2 == 0) -1 else 1
-                val targetY = rowTop + if (index < 2) 0.dp else faceSize + gap
-                val x by animateDpAsState(targetX, motion, label = "Timer horizontal position")
-                val y by animateDpAsState(targetY, motion, label = "Timer vertical position")
-                val diameter by animateDpAsState(faceSize, motion, label = "Timer diameter")
-                var entered by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { entered = true }
-                val reveal by animateFloatAsState(if (entered) 1f else 0f,
-                    tween(190, delayMillis = if (index == 0) 0 else 75, easing = FastOutSlowInEasing),
-                    label = "Timer dial entry")
-                val picked = timer.id == selectedId
-                StopwatchDial(
-                    modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), y.roundToPx()) }
-                        .size(diameter)
-                        .graphicsLayer {
-                            alpha = reveal
-                            scaleX = .9f + .1f * reveal
-                            scaleY = scaleX
-                        }
-                        .semantics { selected = picked },
-                    turns = { timer.dialTurns(now.value) },
-                    onClick = { onSelect(timer.id) },
-                    selected = picked,
-                ) {
-                    val seconds by remember(timer, now) { derivedStateOf {
-                        timer.dialSeconds(now.value)
-                    } }
-                    Column(Modifier.padding(horizontal = diameter * .12f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TimerDialDigits(seconds, diameter)
-                        Crossfade(
-                            timer.label.ifBlank { if (seconds <= 0) "Time’s up" else "" },
-                            animationSpec = tween(220),
-                            label = "Timer name",
-                        ) { name ->
-                            Text(
-                                name,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = with(LocalDensity.current) { (diameter * .09f).toSp().value.coerceAtMost(12f).sp },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+private fun TimerReadout(timer: ClockTimer, now: State<Long>, diameter: Dp) {
+    val seconds by remember(timer, now) { derivedStateOf { timer.dialSeconds(now.value) } }
+    TimerDialDigits(seconds, diameter)
+}
+
+@Composable
+private fun OtherCountdown(timer: ClockTimer, now: State<Long>) {
+    val seconds by remember(timer, now) { derivedStateOf { timer.dialSeconds(now.value) } }
+    val status = when {
+        timer.state == TimerState.PAUSED -> "Paused"
+        timer.state == TimerState.FINISHED || seconds <= 0 -> "Finished"
+        else -> "Running"
     }
+    Text("$status · " + countdownText(seconds), maxLines = 1)
 }
 
 @Composable

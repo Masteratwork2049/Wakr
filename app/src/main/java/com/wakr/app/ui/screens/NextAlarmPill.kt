@@ -1,5 +1,13 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrSwitch
+
+import com.wakr.app.data.GlassPart
+import com.wakr.app.ui.liquid
+
 import android.text.format.DateFormat
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.unit.sp
@@ -52,7 +60,11 @@ internal fun NextAlarmPill(
     var expanded by rememberSaveable { mutableStateOf(false) }
     var confirm by remember(due?.alarm?.id, instant) { mutableStateOf("") }
     val angle by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = androidx.compose.animation.core.tween(motion.duration(190)), label = "Next alarm chevron")
-    Surface(shape = RoundedCornerShape(32.dp), color = colors.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+    val face = RoundedCornerShape(32.dp)
+    val backdrop = if (com.wakr.app.ui.LocalGlass.current.applies(GlassPart.NEXT))
+        androidx.compose.ui.graphics.Color.Transparent else colors.primaryContainer
+    Surface(shape = face, color = backdrop, contentColor = colors.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth().liquid(GlassPart.NEXT, face, colors.primaryContainer)) {
         Column {
             if (adaptive && due != null) {
                 val a = due.alarm
@@ -65,7 +77,7 @@ internal fun NextAlarmPill(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.Alarm, null, tint = colors.primary)
                         Text("Next alarm", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = true, onCheckedChange = { onToggle(a.id) })
+                        WakrSwitch(checked = true, onCheckedChange = { onToggle(a.id) })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(clock.format(due.at), modifier = Modifier.weight(1f), maxLines = 1,
@@ -90,7 +102,7 @@ internal fun NextAlarmPill(
                     }
                 }
             } else Surface(onClick = { if (due == null) add?.invoke() else expanded = !expanded },
-                color = colors.primaryContainer, shape = RoundedCornerShape(32.dp)) {
+                color = backdrop, contentColor = colors.onPrimaryContainer, shape = face) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Outlined.Alarm, null, Modifier.size(26.dp), tint = colors.primary)
@@ -131,19 +143,19 @@ internal fun NextAlarmPill(
                             if (missions == 1) "1 mission" else "$missions missions", lock).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(onClick = { edit(a) }) { Text("Edit") }
-                            if (!a.isOneShot && !snoozing) TextButton(onClick = { confirm = "change" }) {
+                            WakrTonalButton(onClick = { edit(a) }) { Text("Edit") }
+                            if (!a.isOneShot && !snoozing) WakrTextButton(onClick = { confirm = "change" }) {
                                 Text("Change once")
                             }
-                            if (!snoozing) TextButton(onClick = { confirm = "skip" }) { Text("Skip once") }
+                            if (!snoozing) WakrTextButton(onClick = { confirm = "skip" }) { Text("Skip once") }
                         }
                     }
-                    if (confirm == "skip") AlertDialog(onDismissRequest = { confirm = "" },
+                    if (confirm == "skip") WakrAlert(onDismissRequest = { confirm = "" },
                         title = { Text("Skip " + clock.format(due.at) + "?") },
                         text = { Text(if (a.isOneShot) "This turns off the one-time alarm." else
                             "Only this occurrence will be skipped. Your repeating schedule will stay the same.") },
-                        confirmButton = { TextButton(onClick = { confirm = ""; skip(a.id, instant) }) { Text("Skip once") } },
-                        dismissButton = { TextButton(onClick = { confirm = "" }) { Text("Cancel") } })
+                        confirmButton = { WakrTextButton(onClick = { confirm = ""; skip(a.id, instant) }) { Text("Skip once") } },
+                        dismissButton = { WakrTextButton(onClick = { confirm = "" }) { Text("Cancel") } })
                     if (confirm == "change") ChangeOnceDialog(local, use24, { confirm = "" }) {
                         confirm = ""; change(a.id, instant, it)
                     }
@@ -160,12 +172,12 @@ private fun ChangeOnceDialog(local: ZonedDateTime, use24: Boolean, close: () -> 
     val clock = LocalTime.of(state.hour, state.minute)
     val selected = local.toLocalDate().atTime(clock).atZone(local.zone)
     val valid = selected.isAfter(ZonedDateTime.now(local.zone)) && selected.toLocalTime() == clock
-    AlertDialog(onDismissRequest = close, title = { Text("Change once") }, text = {
+    WakrAlert(onDismissRequest = close, title = { Text("Change once") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(local.format(DateTimeFormatter.ofPattern("EEE, d MMM · z")) + " only. Repeat days stay the same.")
             TimeInput(state = state)
             if (!valid) Text("Choose a later valid time on this date.", color = MaterialTheme.colorScheme.error)
         }
-    }, confirmButton = { TextButton(enabled = valid, onClick = { apply(clock) }) { Text("Set once") } },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
+    }, confirmButton = { WakrTextButton(enabled = valid, onClick = { apply(clock) }) { Text("Set once") } },
+        dismissButton = { WakrTextButton(onClick = close) { Text("Cancel") } })
 }

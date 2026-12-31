@@ -1,5 +1,10 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTextButton
+
+import com.wakr.app.ui.liquid
+
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
@@ -14,7 +19,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,15 +87,15 @@ internal fun TimersScreen(
     timers: List<ClockTimer>,
     draft: Duration,
     nowElapsedMillis: State<Long>,
-    presets: List<Int> = DEFAULT_TIMER_PRESETS,
+    presets: com.wakr.app.data.TimerSettings = com.wakr.app.data.TimerSettings(),
     onDigits: (String) -> Unit,
     onBackspace: () -> Unit,
     onResetDraft: () -> Unit,
     onPreset: (Int) -> Unit,
-    onEditPreset: (Int, Int) -> Unit,
+    onEditPreset: (Int, Int, String) -> Unit,
     onStart: (String) -> Unit,
     onPauseResume: (Long) -> Unit,
-    onAddTen: (Long) -> Unit,
+    onExtend: (Long, Long) -> Unit,
     onCancel: (Long) -> Unit,
     onRename: (Long, String) -> Unit,
     contentPadding: PaddingValues,
@@ -100,7 +104,7 @@ internal fun TimersScreen(
     val body = modifier.fillMaxSize().padding(contentPadding)
     if (timers.isNotEmpty()) {
         CountdownTimers(
-            timers, nowElapsedMillis, presets, onPreset, onEditPreset, onPauseResume, onAddTen, onCancel, onRename,
+            timers, nowElapsedMillis, presets, onPreset, onEditPreset, onPauseResume, onExtend, onCancel, onRename,
             modifier = body.padding(horizontal = 16.dp),
             addTimerContent = { close ->
                 AddCountdownDialog(draft, onDigits, onBackspace, onResetDraft, close, onStart)
@@ -144,7 +148,7 @@ private fun AddCountdownDialog(
     onStart: (String) -> Unit,
 ) {
     var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
+    WakrAlert(
         onDismissRequest = onClose,
         title = { Text("Add timer") },
         text = {
@@ -159,9 +163,9 @@ private fun AddCountdownDialog(
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(enabled = !draft.isZero, onClick = { onStart(name); onClose() }) { Text("Start") }
+            WakrTextButton(enabled = !draft.isZero, onClick = { onStart(name); onClose() }) { Text("Start") }
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Cancel") } },
+        dismissButton = { WakrTextButton(onClick = onClose) { Text("Cancel") } },
     )
 }
 
@@ -222,16 +226,14 @@ private fun UpwardSetupDigitCell(
                 color = color,
             )
         } else {
-            // Outgoing digit: moves strictly UPWARDS from 0 to -heightPx while fading out and blurring
+            // Keep the rolling motion without rendering a blurred copy of each glyph.
             if (progress < 1f && oldChar != null && oldChar != newChar && oldChar != ':') {
                 val outgoingY = -progress * heightPx
                 val outgoingAlpha = (1f - progress * 1.2f).coerceIn(0f, 1f)
-                val outgoingBlurDp = (progress * 3.5f).dp
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .blur(outgoingBlurDp)
                         .graphicsLayer {
                             translationY = outgoingY
                             alpha = outgoingAlpha
@@ -268,12 +270,10 @@ private fun UpwardSetupDigitCell(
             }
 
             val incomingAlpha = (progress * 1.4f).coerceIn(0f, 1f)
-            val incomingBlurDp = ((1f - progress) * 3.5f).dp
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(incomingBlurDp)
                     .graphicsLayer {
                         translationY = incomingY
                         alpha = incomingAlpha
@@ -485,22 +485,9 @@ private fun TickerCell(
         },
         label = "timerTicker-$key",
     ) { value ->
-        val cellBlurProgress by transition.animateFloat(
-            label = "cellBlurProgress",
-            transitionSpec = {
-                tween(durationMillis = 180, delayMillis = staggerDelayMs, easing = FastOutSlowInEasing)
-            },
-        ) { targetState ->
-            if (targetState == EnterExitState.Visible) 0f else 1f
-        }
-        val currentBlurDp = (cellBlurProgress * 3.5f).dp
-        val isCellAnimating = cellBlurProgress > 0.01f
-
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .blur(currentBlurDp)
-                .featheredVerticalViewport(active = isCellAnimating, fadeHeightFraction = 0.08f),
+                .fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             if (value == ':') {
@@ -529,12 +516,12 @@ private fun TickerCell(
 @Composable
 private fun ExpandedSetTimerBody(
     draft: Duration,
-    presets: List<Int>,
+    presets: com.wakr.app.data.TimerSettings,
     onDigits: (String) -> Unit,
     onBackspace: () -> Unit,
     onResetDraft: () -> Unit,
     onPreset: (Int) -> Unit,
-    onEditPreset: (Int, Int) -> Unit,
+    onEditPreset: (Int, Int, String) -> Unit,
     onStart: () -> Unit,
 ) {
     var isLongPressReset by remember { mutableStateOf(false) }
@@ -564,7 +551,7 @@ private fun ExpandedSetTimerBody(
                 )
                 Spacer(Modifier.height(14.dp))
                 Presets(
-                    presets = presets,
+                    settings = presets,
                     onEditPreset = onEditPreset,
                     onPreset = { seconds ->
                         isLongPressReset = false
@@ -613,12 +600,12 @@ private fun ExpandedSetTimerBody(
 private fun SetTimerBody(
     keyHeight: Dp,
     draft: Duration,
-    presets: List<Int>,
+    presets: com.wakr.app.data.TimerSettings,
     onDigits: (String) -> Unit,
     onBackspace: () -> Unit,
     onResetDraft: () -> Unit,
     onPreset: (Int) -> Unit,
-    onEditPreset: (Int, Int) -> Unit,
+    onEditPreset: (Int, Int, String) -> Unit,
 ) {
     var isLongPressReset by remember { mutableStateOf(false) }
 
@@ -659,7 +646,7 @@ private fun SetTimerBody(
         )
         Spacer(Modifier.height(18.dp))
         Presets(
-            presets = presets,
+            settings = presets,
             onEditPreset = onEditPreset,
             onPreset = { seconds ->
                 isLongPressReset = false
@@ -672,18 +659,20 @@ private fun SetTimerBody(
 
 @Composable
 internal fun Presets(
-    presets: List<Int>,
+    settings: com.wakr.app.data.TimerSettings,
     onPreset: (Int) -> Unit,
-    onEditPreset: (Int, Int) -> Unit,
+    onEditPreset: (Int, Int, String) -> Unit,
     compact: Boolean = false,
 ) {
+    val presets = settings.presets
     var editingIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     editingIndex?.let { index ->
         presets.getOrNull(index)?.let { seconds ->
             SinglePresetEditDialog(
                 title = "Preset ${index + 1}", initialSeconds = seconds,
+                initialName = settings.names.getOrNull(index).orEmpty(),
                 onDismiss = { editingIndex = null },
-                onConfirm = { updated -> onEditPreset(index, updated); editingIndex = null },
+                onConfirm = { updated, name -> onEditPreset(index, updated, name); editingIndex = null },
             )
         }
     }
@@ -692,7 +681,7 @@ internal fun Presets(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
-            "Presets",
+            "Presets · Hold to edit",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -705,20 +694,21 @@ internal fun Presets(
             val required = with(density) { (presets.maxOfOrNull {
                 measurer.measure(formatPresetLabel(it), style).size.width
             } ?: 0).toDp() } + if (compact) 12.dp else 24.dp
+            val minWidth = if (settings.names.any { it.isNotBlank() }) maxOf(required, 90.dp) else required
             if (compact && presets.isNotEmpty()) {
                 val spacing = 4.dp
-                val width = maxOf(48.dp, required, (maxWidth - spacing * (presets.size - 1)) / presets.size)
+                val width = maxOf(48.dp, minWidth, (maxWidth - spacing * (presets.size - 1)) / presets.size)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                     presets.forEachIndexed { index, seconds ->
                         Box(Modifier.width(width)) {
-                            PresetButton(seconds, onClick = { onPreset(seconds) },
+                            PresetButton(seconds, settings.names.getOrNull(index).orEmpty(), onClick = { onPreset(index) },
                                 onLongClick = { editingIndex = index }, compact = true)
                         }
                     }
                 }
                 return@BoxWithConstraints
             }
-            val maxColumns = ((maxWidth + 6.dp) / (required + 6.dp)).toInt().coerceIn(1, presets.size.coerceAtLeast(1))
+            val maxColumns = ((maxWidth + 6.dp) / (minWidth + 6.dp)).toInt().coerceIn(1, presets.size.coerceAtLeast(1))
             val rows = (presets.size + maxColumns - 1) / maxColumns
             val columns = if (rows == 0) 1 else (presets.size + rows - 1) / rows
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -727,7 +717,7 @@ internal fun Presets(
                         row.forEachIndexed { columnIndex, seconds ->
                             val index = rowIndex * columns + columnIndex
                             Box(Modifier.weight(1f)) {
-                                PresetButton(seconds, onClick = { onPreset(seconds) },
+                                PresetButton(seconds, settings.names.getOrNull(index).orEmpty(), onClick = { onPreset(index) },
                                     onLongClick = { editingIndex = index })
                             }
                         }
@@ -739,7 +729,7 @@ internal fun Presets(
 }
 
 @Composable
-private fun PresetButton(seconds: Int, onClick: () -> Unit, onLongClick: () -> Unit, compact: Boolean = false) {
+private fun PresetButton(seconds: Int, name: String, onClick: () -> Unit, onLongClick: () -> Unit, compact: Boolean = false) {
     val presetShape = RoundedCornerShape(27.dp)
     Box(
         modifier = Modifier
@@ -747,15 +737,18 @@ private fun PresetButton(seconds: Int, onClick: () -> Unit, onLongClick: () -> U
             .height(if (compact) 48.dp else 54.dp)
             .luminousElasticClickable(shape = presetShape, onClick = onClick, onLongClick = onLongClick)
             .clip(presetShape)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .92f))
+            .liquid(com.wakr.app.data.GlassPart.CONTROLS, presetShape, MaterialTheme.colorScheme.primaryContainer,
+                classic = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .92f))
             .border(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = .28f), presetShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            formatPresetLabel(seconds),
-            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLargeEmphasized,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+        Column(Modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (name.isNotBlank()) Text(name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(formatPresetLabel(seconds), maxLines = 1,
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLargeEmphasized,
+                color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
     }
 }
 

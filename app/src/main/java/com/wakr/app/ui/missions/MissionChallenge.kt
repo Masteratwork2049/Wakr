@@ -1,5 +1,8 @@
 package com.wakr.app.ui.missions
 
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,7 +113,7 @@ internal fun MissionChallenge(mission: AlarmMission, seed: Long, allowScannerFal
                                 Icons.Outlined.QrCodeScanner,
                                 "This mission needs a registered item.",
                             )
-                            if (allowScannerFallback) TextButton(onClick = { fallback = true }) {
+                            if (allowScannerFallback) WakrTextButton(onClick = { fallback = true }) {
                                 Text("Solve a math challenge")
                             }
                         }
@@ -205,7 +208,7 @@ private fun MathChallenge(mission: AlarmMission, seed: Long, pass: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 keys.forEach { key ->
                     val submit = key == "Check"
-                    FilledTonalButton(
+                    WakrTonalButton(
                         modifier = Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(20.dp),
                         enabled = solved < count,
                         colors = ButtonDefaults.filledTonalButtonColors(
@@ -460,7 +463,7 @@ private fun TypingChallenge(difficulty: MissionDifficulty, seed: Long, pass: () 
                 decorationBox = { field -> Box { if (written.isEmpty()) Text("Type the phrase"); field() } })
         }
     }
-    FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = written == phrase, onClick = pass) { Text("Check") }
+    WakrTonalButton(modifier = Modifier.fillMaxWidth(), enabled = written == phrase, onClick = pass) { Text("Check") }
 }
 
 @Composable
@@ -475,7 +478,7 @@ private fun TileGrid(
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(rowGap)) {
                 repeat(columns) { col ->
                     val index = row * columns + col
-                    FilledTonalButton(onClick = { onTap(index) }, enabled = enabled,
+                    WakrTonalButton(onClick = { onTap(index) }, enabled = enabled,
                         shape = RoundedCornerShape(if (columns > 3) 14.dp else 22.dp),
                         modifier = Modifier.weight(1f).fillMaxHeight().then(
                             if (showLabels) Modifier else Modifier.semantics { contentDescription = labels[index] },

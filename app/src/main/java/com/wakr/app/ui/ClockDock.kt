@@ -1,5 +1,7 @@
 package com.wakr.app.ui
 
+import com.wakr.app.data.GlassPart
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -68,6 +70,7 @@ fun ClockDock(
 ) {
     val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val liquidDock = LocalGlass.current.applies(GlassPart.DOCK)
     val dockTint = if (dark) MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f) else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .84f)
 
     val addAlpha by animateFloatAsState(
@@ -117,6 +120,7 @@ fun ClockDock(
                         dockTint,
                         .88f,
                         shadowElevation = if (enableGlow) 18.dp else 0.dp,
+                        part = GlassPart.DOCK,
                     )
                     .then(if (enableGlow) Modifier.blueGlow(RoundedCornerShape(DOCK_HEIGHT / 2)) else Modifier),
                 contentAlignment = Alignment.Center,
@@ -142,10 +146,17 @@ fun ClockDock(
                                 IntOffset(x.roundToPx(), ((DOCK_HEIGHT - indicatorSize) / 2).roundToPx())
                             }
                             .size(indicatorSize)
+                            .graphicsLayer {
+                                if (liquidDock && motion != com.wakr.app.data.WakrMotion.REDUCED) {
+                                    val fraction = (pagePosition?.invoke() ?: 0f) % 1f
+                                    val travel = 4f * fraction * (1f - fraction)
+                                    scaleX = 1f + .13f * travel
+                                    scaleY = 1f - .06f * travel
+                                }
+                            }
                             .clip(CircleShape)
-                            .background(
-                                MaterialTheme.colorScheme.primaryContainer
-                            ),
+                            .liquid(GlassPart.DOCK, CircleShape, MaterialTheme.colorScheme.primary,
+                                classic = MaterialTheme.colorScheme.primaryContainer, bright = true),
                     )
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -156,7 +167,7 @@ fun ClockDock(
                             DockItem(
                                 tab = d,
                                 selected = d == selected,
-                                iconColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = if (liquidDock && d == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 onClick = { onSelect(d) },
                             )
                         }
@@ -187,6 +198,7 @@ fun ClockDock(
                         MaterialTheme.colorScheme.primary,
                         .92f,
                         shadowElevation = if (enableGlow) 18.dp else 0.dp,
+                        part = GlassPart.ADD,
                     )
                     .then(if (enableGlow) Modifier.blueGlow(CircleShape) else Modifier)
                     .clearAndSetSemantics {

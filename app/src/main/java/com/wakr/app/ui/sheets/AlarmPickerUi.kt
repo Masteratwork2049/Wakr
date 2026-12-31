@@ -1,12 +1,15 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrSwitch
+
 import com.wakr.app.ui.responsive.persistentScrollEdges
 import com.wakr.app.ui.screens.progressiveListEdgeMask
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
@@ -67,10 +70,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -331,7 +332,7 @@ private fun AlarmWheelNumberDialog(
     var entry by rememberSaveable { mutableStateOf("") }
     val value = entry.toIntOrNull()?.takeIf { it in values }
     val focus = remember { FocusRequester() }
-    AlertDialog(
+    WakrAlert(
         onDismissRequest = onDismiss,
         title = { Text("Type ${label.lowercase()}") },
         text = {
@@ -351,8 +352,8 @@ private fun AlarmWheelNumberDialog(
             )
             LaunchedEffect(focus) { focus.requestFocus() }
         },
-        confirmButton = { TextButton(enabled = value != null, onClick = { value?.let(onSelect) }) { Text("Set") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { WakrTextButton(enabled = value != null, onClick = { value?.let(onSelect) }) { Text("Set") } },
+        dismissButton = { WakrTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -427,7 +428,7 @@ internal fun AlarmOptionSwitchRow(
     AlarmOptionLayout(title, icon,
         Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
     ) {
-        Switch(checked = checked, onCheckedChange = null)
+        WakrSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

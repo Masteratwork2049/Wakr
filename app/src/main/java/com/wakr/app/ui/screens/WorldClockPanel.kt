@@ -1,5 +1,7 @@
 package com.wakr.app.ui.screens
 
+import androidx.compose.ui.draw.drawWithCache
+
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.customActions
@@ -125,19 +127,17 @@ import java.util.Locale
  * The expanded Alarms pane's world-clock surface. It deliberately owns only presentation and the
  * transient selection; city persistence remains in [ClockStore] through [ClockViewModel].
  */
-private val LocalWorldHourFormat = androidx.compose.runtime.staticCompositionLocalOf { com.wakr.app.data.HourFormat.SYSTEM }
 
 @Composable
 fun WorldClockPanel(
     flatPortrait: Boolean = false,
-    hourFormat: com.wakr.app.data.HourFormat = com.wakr.app.data.HourFormat.SYSTEM,
     cities: List<WorldCity>,
     selectedCityId: String?,
     onSelectCity: (WorldCity) -> Unit,
     onShowLocalTime: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val now by rememberWallTicker()
+    val now by rememberWallTicker(if (LocalWorldOptions.current.showSeconds) 1000L else 60_000L)
     val localCity = prettify(ZoneId.systemDefault().id).copy(region = "Local Time")
     val selected = cities.firstOrNull { it.id == selectedCityId } ?: localCity
     val presentation = LocalWorldClockPresentation.current
@@ -162,7 +162,7 @@ fun WorldClockPanel(
             if (!scrolling) settle()
         }
     }
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, LocalWorldHourFormat provides hourFormat) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         BoxWithConstraints(modifier.fillMaxSize().worldClockAmbient(MaterialTheme.colorScheme.primary,
             MaterialTheme.colorScheme.surface.luminance() < .5f)) {
             val detailsHeight = worldClockDetailsHeight(selected, now, maxWidth)
@@ -204,7 +204,7 @@ fun WorldClockPanel(
                 WorldClockHeader(selected, now, dialSize, collapse, detailsHeight)
                 SavedLocationGrid(
                     cities = cities, localCity = localCity, onShowLocalTime = onShowLocalTime,
-                    selectedCityId = selectedCityId, nowUtcMillis = now, onSelectCity = onSelectCity,
+                    selectedCityId = selectedCityId, nowUtcMillis = now / 60_000L * 60_000L, onSelectCity = onSelectCity,
                     state = state,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
@@ -629,13 +629,11 @@ private fun CityGridCard(
 ) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val local = city.timeAt(nowUtcMillis)
-    val use24h = when (LocalWorldHourFormat.current) {
-        com.wakr.app.data.HourFormat.SYSTEM -> com.wakr.app.ui.rememberSystem24HourFormat()
-        com.wakr.app.data.HourFormat.H24 -> true
-        com.wakr.app.data.HourFormat.H12 -> false
+    val use24h = world24Hour()
+    val time = remember(city, nowUtcMillis, locale, use24h) {
+        local.format(DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm", locale))
     }
-    val time = local.format(DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm", locale))
-    val date = local.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale))
+    val date = remember(city, nowUtcMillis, locale) { local.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale)) }
     val scheme = MaterialTheme.colorScheme
     val primary = scheme.primary
     val dark = scheme.surface.luminance() < .5f
@@ -732,76 +730,21 @@ private fun CityGridCard(
 
 @Composable
 internal fun Modifier.progressiveListEdgeMask(topStrength: Float, bottomStrength: Float = 1f, edgeBandsOnly: Boolean = false): Modifier {
-    val sharp = rememberGraphicsLayer()
-    val blurred = rememberGraphicsLayer()
-    val bottomBlurred = rememberGraphicsLayer()
-    return graphicsLayer {
-    compositingStrategy = CompositingStrategy.Offscreen
-}.drawWithContent {
-    if (topStrength <= 0f && bottomStrength <= 0f) {
-        drawContent()
-        return@drawWithContent
-    }
-    // Record once, then crossfade sharp and blurred samples in stationary viewport bands.
-    sharp.record { this@drawWithContent.drawContent() }
-    val edgeFraction = (32.dp.toPx() / size.height.coerceAtLeast(1f)).coerceAtMost(.25f)
-    val clearMask = Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = 1f - topStrength), edgeFraction to Color.Black,
-        (1f - edgeFraction) to Color.Black, 1f to Color.Black.copy(alpha = 1f - bottomStrength),
-    )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (edgeBandsOnly) {
-            val band = (32.dp.toPx() + 10.dp.toPx()).coerceAtMost(size.height / 2f)
-            val bandSize = IntSize(size.width.toInt().coerceAtLeast(1), band.toInt().coerceAtLeast(1))
-            val effect = RenderEffect.createBlurEffect(5.dp.toPx(), 5.dp.toPx(), Shader.TileMode.CLAMP).asComposeRenderEffect()
-            blurred.record(size = bandSize) { drawLayer(sharp) }
-            bottomBlurred.record(size = bandSize) {
-                translate(top = -(this@drawWithContent.size.height - band)) { drawLayer(sharp) }
-            }
-            blurred.renderEffect = effect
-            bottomBlurred.renderEffect = effect
-            val canvas = drawContext.canvas
-            val bounds = Rect(Offset.Zero, size)
-            canvas.saveLayer(bounds, Paint())
-            drawLayer(sharp)
-            drawRect(clearMask, blendMode = BlendMode.DstIn)
-            canvas.restore()
-            canvas.saveLayer(bounds, Paint())
-            drawLayer(blurred)
-            translate(top = size.height - band) { drawLayer(bottomBlurred) }
-            drawRect(clearMask, blendMode = BlendMode.DstOut)
-            canvas.restore()
-        } else {
-        blurred.record { drawLayer(sharp) }
-        blurred.renderEffect = RenderEffect.createBlurEffect(
-            5.dp.toPx(), 5.dp.toPx(), Shader.TileMode.CLAMP,
-        ).asComposeRenderEffect()
-        val canvas = drawContext.canvas
-        val bounds = Rect(Offset.Zero, size)
-        canvas.saveLayer(bounds, Paint())
-        drawLayer(sharp)
-        drawRect(clearMask, blendMode = BlendMode.DstIn)
-        canvas.restore()
-        canvas.saveLayer(bounds, Paint())
-        drawLayer(blurred)
-        drawRect(clearMask, blendMode = BlendMode.DstOut)
-        canvas.restore()
+    if (topStrength <= 0f && bottomStrength <= 0f) return this
+    val surface = MaterialTheme.colorScheme.surface
+    return drawWithCache {
+        val depth = (if (edgeBandsOnly) 24.dp else 32.dp).toPx().coerceAtMost(size.height / 4f)
+        val band = androidx.compose.ui.geometry.Size(size.width, depth)
+        val clear = surface.copy(alpha = 0f)
+        val top = Brush.verticalGradient(listOf(surface, clear), endY = depth)
+        val bottom = Brush.verticalGradient(listOf(clear, surface), startY = size.height - depth, endY = size.height)
+        onDrawWithContent {
+            drawContent()
+            if (topStrength > 0f) drawRect(top, size = band, alpha = topStrength.coerceIn(0f, 1f))
+            if (bottomStrength > 0f) drawRect(bottom, topLeft = Offset(0f, size.height - depth),
+                size = band, alpha = bottomStrength.coerceIn(0f, 1f))
         }
-    } else {
-        drawLayer(sharp)
     }
-    drawRect(
-        brush = Brush.verticalGradient(
-            colorStops = arrayOf(
-                0f to Color.Black.copy(alpha = 1f - topStrength),
-                edgeFraction to Color.Black,
-                (1f - edgeFraction) to Color.Black,
-                1f to Color.Black.copy(alpha = 1f - bottomStrength),
-            ),
-        ),
-        blendMode = BlendMode.DstIn,
-    )
-}
 }
 
 

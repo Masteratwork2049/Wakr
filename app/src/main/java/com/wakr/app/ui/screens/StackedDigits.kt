@@ -191,6 +191,7 @@ fun WidePill(
             .height(height)
             .luminousElasticClickable(
                 shape = CircleShape,
+                showGlow = glow && !com.wakr.app.ui.LocalGlass.current.enabled,
                 maxStretchPercent = 0.09f,
                 maxTranslateDp = 2.4.dp,
                 onClick = onClick,

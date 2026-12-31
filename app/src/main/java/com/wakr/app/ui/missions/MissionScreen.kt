@@ -1,5 +1,7 @@
 package com.wakr.app.ui.missions
 
+import com.wakr.app.ui.WakrIconButton
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -55,7 +57,7 @@ internal fun MissionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) IconButton(onClick = onBack) {
+                if (onBack != null) WakrIconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                 }
                 Box(Modifier.weight(1f)) { AlarmNamePill(title) }

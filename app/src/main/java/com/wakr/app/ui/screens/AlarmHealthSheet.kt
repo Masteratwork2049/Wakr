@@ -1,5 +1,11 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrSheet
+import com.wakr.app.ui.WakrIconButton
+
 import android.Manifest
 import android.app.ActivityManager
 import android.app.NotificationManager
@@ -43,7 +49,7 @@ import java.time.ZonedDateTime
 
 @Composable
 internal fun HealthAction(open: () -> Unit) {
-    IconButton(onClick = open) { Icon(Icons.Outlined.HealthAndSafety, "Alarm health") }
+    WakrIconButton(onClick = open) { Icon(Icons.Outlined.HealthAndSafety, "Alarm health") }
 }
 
 private data class Check(val label: String, val detail: String, val action: String? = null)
@@ -139,12 +145,12 @@ internal fun AlarmHealthSheet(alarms: List<Alarm>, onClose: () -> Unit, onTest: 
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    WakrSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Alarm health", style = MaterialTheme.typography.headlineMedium)
             Text(next?.let { "Next in Wakr · " + humanUntil(now, it.at) } ?: "No upcoming alarms in Wakr")
-            FilledTonalButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+            WakrTonalButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Test alarm in 30 seconds")
             }
             Text("Checks the device settings Wakr can read. A locked-screen test helps confirm actual delivery.",
@@ -160,23 +166,23 @@ internal fun AlarmHealthSheet(alarms: List<Alarm>, onClose: () -> Unit, onTest: 
                                 style = MaterialTheme.typography.bodyMedium)
                         }
                         row.action?.let { action ->
-                            TextButton(onClick = { showSettings(context, action) }) { Text("Settings") }
+                            WakrTextButton(onClick = { showSettings(context, action) }) { Text("Settings") }
                         }
                     }
                 }
             }
-            TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+            WakrTextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Done") }
             Spacer(Modifier.height(20.dp))
         }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Ring a real test alarm?") },
+    if (confirm) WakrAlert(onDismissRequest = { confirm = false }, title = { Text("Ring a real test alarm?") },
         text = { Text("Wakr will schedule a one-time alarm in 30 seconds using the default sound. Lock your phone to try it. It stops after one minute and has no missions. Restricted timing may delay it.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { WakrTextButton(onClick = {
             confirm = false
             val at = System.currentTimeMillis() + 30_000L
             onTest(Alarm(0L, Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalTime(),
                 label = "Wakr test alarm", wake = WakeOptions(relativeTriggerMillis = at,
                     silenceAfterMin = 1, deleteAfterDismiss = true, emergencyStopEnabled = true)))
         }) { Text("Schedule test") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        dismissButton = { WakrTextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }

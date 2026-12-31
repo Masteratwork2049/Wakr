@@ -1,5 +1,13 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrSwitch
+import com.wakr.app.ui.WakrChip
+import com.wakr.app.ui.WakrIconButton
+import com.wakr.app.ui.WakrCheck
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +98,7 @@ internal fun AlarmGroupsDialog(
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (page == GroupPage.HOME) close(onClose) else up() }) {
+                WakrIconButton(onClick = { if (page == GroupPage.HOME) close(onClose) else up() }) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                 }
                 Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
@@ -130,7 +138,7 @@ internal fun AlarmGroupsDialog(
                                             Text(listOfNotNull(countLabel(list.size), if (group.paused) "Paused" else repeat)
                                                 .joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                                         }
-                                        Switch(checked = !group.paused, modifier = Modifier.semantics {
+                                        WakrSwitch(checked = !group.paused, modifier = Modifier.semantics {
                                             contentDescription = "Enable ${group.name} group"
                                         }, onCheckedChange = { on ->
                                             apply(list.associate { it.id to group.copy(paused = !on) })
@@ -153,11 +161,11 @@ internal fun AlarmGroupsDialog(
                                 }
                             }
                             if (selected.isNotEmpty() && snapshot.any { it.id in selected && it.group != null }) {
-                                TextButton(onClick = { apply(selected.associateWith { null }) }) { Text("Remove from group") }
+                                WakrTextButton(onClick = { apply(selected.associateWith { null }) }) { Text("Remove from group") }
                             } else if (selected.isEmpty() && groups.isNotEmpty() && snapshot.any { it.group == null }) {
-                                TextButton(onClick = { edit(null, true) }) { Text("Manage ungrouped alarms") }
+                                WakrTextButton(onClick = { edit(null, true) }) { Text("Manage ungrouped alarms") }
                             }
-                            if (snapshot.isNotEmpty()) Button(onClick = { edit(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                            if (snapshot.isNotEmpty()) WakrButton(onClick = { edit(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                                 Icon(Icons.Outlined.Add, null)
                                 Text("New group")
                             }
@@ -176,7 +184,7 @@ internal fun AlarmGroupsDialog(
                                     Row(Modifier.fillMaxWidth().clickable {
                                         checked = if (chosen) checked - a.id else checked + a.id
                                     }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(chosen, onCheckedChange = null)
+                                        WakrCheck(chosen, onCheckedChange = null)
                                         Column(Modifier.padding(start = 14.dp).weight(1f)) {
                                             Text(listOfNotNull(clock.format(a.time), a.label.takeIf { it.isNotBlank() }).joinToString(" · "),
                                                 style = MaterialTheme.typography.titleMedium)
@@ -186,21 +194,21 @@ internal fun AlarmGroupsDialog(
                                     }
                                 }
                             }
-                            Button(enabled = clean.isNotEmpty() && !duplicate && checked.isNotEmpty(), onClick = {
+                            WakrButton(enabled = clean.isNotEmpty() && !duplicate && checked.isNotEmpty(), onClick = {
                                 val group = original?.copy(name = clean) ?: AlarmGroup(clean)
                                 apply(snapshot.filter { it.id in checked || (original != null && it.group == original) }
                                     .associate { it.id to if (it.id in checked) group else null })
                             }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Save group") }
                             if (original != null) {
-                                TextButton(onClick = { confirmRemoval = true }) { Text("Remove group") }
-                                if (confirmRemoval) AlertDialog(onDismissRequest = { confirmRemoval = false },
+                                WakrTextButton(onClick = { confirmRemoval = true }) { Text("Remove group") }
+                                if (confirmRemoval) WakrAlert(onDismissRequest = { confirmRemoval = false },
                                     title = { Text("Remove ${original.name}?") },
                                     text = { Text("Your alarms stay. Group pauses and temporary changes end.") },
-                                    confirmButton = { TextButton(onClick = {
+                                    confirmButton = { WakrTextButton(onClick = {
                                         confirmRemoval = false
                                         apply(members(original).associate { it.id to null })
                                     }) { Text("Remove group") } },
-                                    dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text("Cancel") } })
+                                    dismissButton = { WakrTextButton(onClick = { confirmRemoval = false }) { Text("Cancel") } })
                             }
                         }
                         GroupPage.SCHEDULE, GroupPage.REVIEW -> {
@@ -236,8 +244,8 @@ private fun GroupSchedulePanel(
     if (group.paused) Text("This group is switched off. The schedule takes effect when you turn it on.")
     if (!review) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!shifting, { change(draft.copy(minutes = 0)) }, label = { Text("Pause") })
-            FilterChip(shifting, { if (!shifting) change(draft.copy(minutes = amount ?: 60)) }, label = { Text("Shift times") })
+            WakrChip(!shifting, { change(draft.copy(minutes = 0)) }, label = { Text("Pause") })
+            WakrChip(shifting, { if (!shifting) change(draft.copy(minutes = amount ?: 60)) }, label = { Text("Shift times") })
         }
         GroupCard {
             AlarmOptionRow("From", Icons.Outlined.CalendarMonth, date.format(draft.start)) { dateField = "From" }
@@ -251,20 +259,20 @@ private fun GroupSchedulePanel(
             val chosen = picker.selectedDateMillis?.let { LocalDate.ofEpochDay(it / 86_400_000L) }
             val valid = chosen != null && chosen >= today && (start || chosen in draft.start..draft.start.plusDays(364))
             DatePickerDialog(onDismissRequest = { dateField = "" }, confirmButton = {
-                TextButton(enabled = valid, onClick = {
+                WakrTextButton(enabled = valid, onClick = {
                     if (chosen != null) change(if (start) draft.copy(start = chosen,
                         end = draft.end.takeIf { it in chosen..chosen.plusDays(364) } ?: chosen) else draft.copy(end = chosen))
                     dateField = ""
                 }) { Text("Set") }
-            }, dismissButton = { TextButton(onClick = { dateField = "" }) { Text("Cancel") } }) {
+            }, dismissButton = { WakrTextButton(onClick = { dateField = "" }) { Text("Cancel") } }) {
                 DatePicker(picker, title = { Text(if (start) "First day" else "Last day · up to 365 days",
                     Modifier.padding(start = 24.dp, top = 12.dp)) })
             }
         }
         if (shifting) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(draft.minutes < 0, { change(draft.copy(minutes = -(amount ?: 60))) }, label = { Text("Earlier") })
-                FilterChip(draft.minutes > 0, { change(draft.copy(minutes = amount ?: 60)) }, label = { Text("Later") })
+                WakrChip(draft.minutes < 0, { change(draft.copy(minutes = -(amount ?: 60))) }, label = { Text("Earlier") })
+                WakrChip(draft.minutes > 0, { change(draft.copy(minutes = amount ?: 60)) }, label = { Text("Later") })
             }
             OutlinedTextField(input, { raw ->
                 input = raw.filter(Char::isDigit).take(3)
@@ -297,9 +305,9 @@ private fun GroupSchedulePanel(
     Text("Only repeating alarms change. One-time alarms and individual off switches stay as set." +
         (if (shifting) " Change once overrides a shift." else ""), style = MaterialTheme.typography.bodyMedium)
     if (!review) {
-        Button(enabled = (!shifting || amount != null) && draft.start >= today, onClick = next,
+        WakrButton(enabled = (!shifting || amount != null) && draft.start >= today, onClick = next,
             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Review changes") }
-        if (group.schedule?.end?.let { it >= today } == true) TextButton(onClick = { save(null) }) {
+        if (group.schedule?.end?.let { it >= today } == true) WakrTextButton(onClick = { save(null) }) {
             Text("Clear temporary schedule")
         }
         return
@@ -335,12 +343,12 @@ private fun GroupSchedulePanel(
                 }, color = MaterialTheme.colorScheme.primary)
             }
             Row(Modifier.fillMaxWidth().clickable { keep = !keep }, verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(keep, onCheckedChange = { keep = it })
+                WakrCheck(keep, onCheckedChange = { keep = it })
                 Text(if (conflicts.size == 1) "Keep both alarms" else "Keep all alarms")
             }
         }
     } else if (shifting) Text("No other alarms within 10 minutes.")
-    TextButton(onClick = adjust) { Text("Adjust ${group.name}") }
-    Button(onClick = { save(draft) }, enabled = (conflicts.isEmpty() || keep) && draft.start >= today,
+    WakrTextButton(onClick = adjust) { Text("Adjust ${group.name}") }
+    WakrButton(onClick = { save(draft) }, enabled = (conflicts.isEmpty() || keep) && draft.start >= today,
         modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Apply schedule") }
 }

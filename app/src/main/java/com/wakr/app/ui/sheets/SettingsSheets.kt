@@ -1,5 +1,7 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrSheet
+
 import android.app.Activity
 import android.content.Intent
 import android.media.RingtoneManager
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -74,7 +75,7 @@ fun AppSettingsSheet(
     onChange: ((ClockSettings) -> ClockSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    WakrSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -183,10 +184,10 @@ fun AppSettingsSheet(
 
             if (showPresetsDialog) {
                 com.wakr.app.ui.screens.TimerPresetsDialog(
-                    presets = settings.timers.presets,
+                    presets = settings.timers,
                     onDismiss = { showPresetsDialog = false },
                     onSave = { newPresets ->
-                        onChange { it.copy(timers = it.timers.copy(presets = newPresets)) }
+                        onChange { it.copy(timers = it.timers.copy(presets = newPresets.presets, names = newPresets.names)) }
                         showPresetsDialog = false
                     },
                 )
@@ -204,7 +205,7 @@ fun AlarmSettingsSheet(
     onChange: ((ClockSettings) -> ClockSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    WakrSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -518,7 +519,7 @@ fun StopwatchSettingsSheet(
     onChange: ((ClockSettings) -> ClockSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    WakrSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -565,7 +566,7 @@ fun WorldSettingsSheet(
     onChange: ((ClockSettings) -> ClockSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    WakrSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -610,7 +611,7 @@ fun TimerSettingsSheet(
         }
     }
 
-    ModalBottomSheet(
+    WakrSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -656,10 +657,10 @@ fun TimerSettingsSheet(
 
     if (showPresetsDialog) {
         com.wakr.app.ui.screens.TimerPresetsDialog(
-            presets = settings.timers.presets,
+            presets = settings.timers,
             onDismiss = { showPresetsDialog = false },
             onSave = { newPresets ->
-                onChange { it.copy(timers = it.timers.copy(presets = newPresets)) }
+                onChange { it.copy(timers = it.timers.copy(presets = newPresets.presets, names = newPresets.names)) }
                 showPresetsDialog = false
             },
         )

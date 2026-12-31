@@ -15,6 +15,16 @@ import android.os.Build
  * widget can always be edited from inside Settings even where the home screen offers no way in.
  */
 object WidgetEntryPoints {
+    /** One direct activity launch per widget. The launcher owns the transition and return
+     * target. Keep the launch attached to the whole visible clock, without a trampoline. */
+    internal fun bindClock(context: Context, views: android.widget.RemoteViews, widgetId: Int) {
+        val intent = Intent(context, com.wakr.app.MainActivity::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(
+            context, widgetId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+    }
+
 
     /** Open the editor for an already-placed widget. The ignored result is harmless: the activity
      *  persists and pushes on Save, and the host is not waiting on anything. */

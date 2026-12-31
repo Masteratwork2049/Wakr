@@ -199,8 +199,9 @@ enum class FitMode(val label: String) {
  * third button that changed nothing. An outlined face is `NONE` plus a stroke.
  */
 enum class FaceFill(val label: String) {
-    NONE("None"),
+    NONE("Transparent"),
     CONTAINER("Filled"),
+    SMOKED("Translucent"),
 }
 
 /** Stroke width as a fraction of the face's minimum radius. */
@@ -339,7 +340,24 @@ enum class DatePosition(val label: String) {
 
 enum class ColourSource(val label: String) {
     /** Follows the app's own theme, live: change the palette in Settings and the widget follows. */
-    FOLLOW_APP("App"),
+    FOLLOW_APP("Follow app"),
+    FIRST_LIGHT("First Light"),
+    MONOCHROME("Monochrome"),
     DYNAMIC("Wallpaper"),
-    PALETTE("Palette"),
+    PALETTE("Custom"),
 }
+
+internal fun WidgetConfig.withWidgetStyle(style: ColourSource): WidgetConfig {
+    if (style == ColourSource.PALETTE) return copy(colour = style)
+    return copy(colour = style, analogPrimaryColor = null, analogSecondHandColor = null,
+        digitalHourColor = null, digitalMinuteColor = null, digitalColonColor = null,
+        digitalDateColor = null, digitalDayColor = null)
+}
+
+internal fun WidgetConfig.withWorldDial(): WidgetConfig = copy(
+    shape = FaceShape.CIRCLE, fit = FitMode.UNIFORM, indexSet = IndexSet.ALL_TWELVE,
+    minorIndices = MinorIndex.TICKS_60, numerals = NumeralSystem.ARABIC,
+    numeralLayout = NumeralLayout.CIRCLE_UPRIGHT, hourHand = HandStyle.BATON,
+    minuteHand = HandStyle.BATON, secondHand = HandStyle.NEEDLE,
+    analogFont = WidgetFontFamily.GOOGLE_SANS_NORMAL, centrePin = true,
+)

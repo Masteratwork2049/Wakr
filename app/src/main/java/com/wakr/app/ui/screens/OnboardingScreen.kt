@@ -1,5 +1,8 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.WakrTextButton
+
 import com.wakr.app.ui.responsive.persistentScrollEdges
 import android.app.Activity
 import android.app.NotificationManager
@@ -40,12 +43,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -263,7 +264,7 @@ fun OnboardingScreen(
         Spacer(Modifier.height(28.dp))
 
         // Main Continue Primary Button
-        Button(
+        WakrButton(
             onClick = onComplete,
             modifier = Modifier
                 .fillMaxWidth()
@@ -290,7 +291,7 @@ fun OnboardingScreen(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            TextButton(
+            WakrTextButton(
                 onClick = onComplete,
                 modifier = Modifier.padding(vertical = 4.dp),
             ) {
@@ -312,7 +313,7 @@ fun OnboardingScreen(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            TextButton(
+            WakrTextButton(
                 onClick = {
                     val intent = Intent(
                         Intent.ACTION_VIEW,

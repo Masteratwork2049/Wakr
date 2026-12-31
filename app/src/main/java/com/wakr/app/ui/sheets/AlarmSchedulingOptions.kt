@@ -1,5 +1,8 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTextButton
+
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -95,15 +98,15 @@ internal fun AlarmSchedulingOptions(
             dialog = ""
         }
         DatePickerDialog(onDismissRequest = { dialog = "" }, confirmButton = {
-            TextButton(enabled = date != null && date >= today && (!scheduled || date.atTime(hour, minute).atZone(zone).toInstant() > Instant.now()),
+            WakrTextButton(enabled = date != null && date >= today && (!scheduled || date.atTime(hour, minute).atZone(zone).toInstant() > Instant.now()),
                 onClick = { apply(date?.toEpochDay()) }) { Text("Set") }
-        }, dismissButton = { TextButton(onClick = { apply(null) }) { Text("Clear") } }) { DatePicker(picker) }
+        }, dismissButton = { WakrTextButton(onClick = { apply(null) }) { Text("Clear") } }) { DatePicker(picker) }
         return
     }
     if (dialog == "Alarm in…") {
         var h by rememberSaveable { mutableIntStateOf(0) }
         var m by rememberSaveable { mutableIntStateOf(10) }
-        AlertDialog(onDismissRequest = { dialog = "" }, title = { Text(dialog) }, text = {
+        WakrAlert(onDismissRequest = { dialog = "" }, title = { Text(dialog) }, text = {
             Column {
                 Text("Hours and minutes")
                 Row {
@@ -111,14 +114,14 @@ internal fun AlarmSchedulingOptions(
                     AlarmWheel(Modifier.weight(1f), (0..59).toList(), m, Int::toString) { m = it }
                 }
             }
-        }, confirmButton = { TextButton(enabled = h + m > 0, onClick = {
+        }, confirmButton = { WakrTextButton(enabled = h + m > 0, onClick = {
             val at = java.time.ZonedDateTime.now(zone).plusHours(h.toLong()).plusMinutes(m.toLong())
             setDays(emptySet())
             setWake(wake.copy(relativeTriggerMillis = at.toInstant().toEpochMilli(),
                 scheduledDateEpochDay = at.toLocalDate().toEpochDay(), pausedUntilEpochDay = null))
             setTime(at.toLocalTime())
             dialog = ""
-        }) { Text("Set") } }, dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Cancel") } })
+        }) { Text("Set") } }, dismissButton = { WakrTextButton(onClick = { dialog = "" }) { Text("Cancel") } })
         return
     }
     var query by rememberSaveable(dialog) { mutableStateOf("") }
@@ -128,12 +131,12 @@ internal fun AlarmSchedulingOptions(
         "Repeat interval" -> (1..60).map(Int::toString)
         else -> listOf("Off", "1", "2", "3", "4", "5", "Indefinitely")
     } }
-    AlertDialog(onDismissRequest = { dialog = "" }, title = { Text(dialog) }, text = {
+    WakrAlert(onDismissRequest = { dialog = "" }, title = { Text(dialog) }, text = {
         Column {
             if (dialog == "Time zone") OutlinedTextField(query, { query = it }, label = { Text("Find time zone") }, singleLine = true)
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(choices.filter { it.contains(query, ignoreCase = true) }) { value ->
-                    TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    WakrTextButton(modifier = Modifier.fillMaxWidth(), onClick = {
                         when (dialog) {
                             "Time zone" -> setWake(wake.copy(relativeTriggerMillis = null, timeZoneId = value.takeUnless { it == "Device time zone" }))
                             "Repeat" -> setDays(when (value) {
@@ -157,7 +160,7 @@ internal fun AlarmSchedulingOptions(
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = { dialog = "" }) { Text("Close") } })
+    }, confirmButton = { WakrTextButton(onClick = { dialog = "" }) { Text("Close") } })
 }
 
 

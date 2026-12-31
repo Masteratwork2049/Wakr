@@ -1,5 +1,7 @@
 package com.wakr.app.alarm
 
+import com.wakr.app.ui.WakrButton
+
 import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.PendingIntent
@@ -18,7 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -175,7 +176,7 @@ internal fun TimerExpiredScreen(timer: ClockTimer, onDismiss: () -> Unit) {
                         overflow = TextOverflow.Ellipsis, maxLines = 1)
                 }
             }
-            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            WakrButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
                 Text("Dismiss")
             }

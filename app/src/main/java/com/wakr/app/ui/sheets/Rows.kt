@@ -1,5 +1,10 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrSwitch
+import com.wakr.app.ui.WakrRadio
+
 import com.wakr.app.ui.elasticClickable
 
 import androidx.compose.foundation.clickable
@@ -10,14 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +46,7 @@ fun SwitchRow(
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = subtitle?.let { { Text(it) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+        trailingContent = { WakrSwitch(checked = checked, onCheckedChange = onChange) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         // One tap target for the whole row. `Role.Switch` is what tells a screen reader the row is
         // the control, rather than announcing an unlabelled switch beside some text.
@@ -76,9 +77,9 @@ fun <T> ChoiceRow(
         modifier = Modifier.elasticClickable(onClick = { open = true }),
     )
     if (open) {
-        AlertDialog(
+        WakrAlert(
             onDismissRequest = { open = false },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            confirmButton = { WakrTextButton(onClick = { open = false }) { Text("Cancel") } },
             title = { Text(title) },
             text = {
                 Column(Modifier.selectableGroup()) {
@@ -100,7 +101,7 @@ fun <T> ChoiceRow(
                         ) {
                             // null onClick: the Row owns the click, and a second target inside it
                             // would give a screen reader two ways to pick the same option.
-                            RadioButton(selected = option == value, onClick = null)
+                            WakrRadio(selected = option == value, onClick = null)
                             Text(label(option), style = MaterialTheme.typography.bodyLarge)
                         }
                     }

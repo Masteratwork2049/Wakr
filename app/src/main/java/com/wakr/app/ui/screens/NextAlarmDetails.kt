@@ -1,5 +1,7 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrTonalButton
+
 import android.content.*
 import android.os.BatteryManager
 import androidx.compose.material3.*
@@ -39,7 +41,7 @@ internal fun NextAlarmDetails(
     }
     if (low) Text("Battery below 20% and unplugged", color = ink)
     val paused = alarms.any { it.pausedByGroup }
-    if (paused || alarms.any { it.enabled }) FilledTonalButton(onClick = pause) {
+    if (paused || alarms.any { it.enabled }) WakrTonalButton(onClick = pause) {
         Text(if (paused) "Resume alarms" else "Pause all alarms")
     }
 }

@@ -1,5 +1,10 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTonalButton
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrIconButton
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -56,50 +61,50 @@ internal fun WakeRoutineSection(
                 supportingContent = { Text(p.summary()) },
                 trailingContent = {
                     Row {
-                        if (p in profiles) IconButton(onClick = { removing = p }) {
+                        if (p in profiles) WakrIconButton(onClick = { removing = p }) {
                             Icon(Icons.Outlined.DeleteOutline, "Remove ${p.name}")
                         }
-                        IconButton(onClick = { pending = p }) {
+                        WakrIconButton(onClick = { pending = p }) {
                             Icon(if (active == p) Icons.Outlined.Check else Icons.Outlined.ChevronRight, "Review ${p.name}")
                         }
                     }
                 },
             )
         }
-        FilledTonalButton(onClick = { name = ""; naming = true }, modifier = Modifier.padding(12.dp)) {
+        WakrTonalButton(onClick = { name = ""; naming = true }, modifier = Modifier.padding(12.dp)) {
             Text("Save current routine")
         }
     }
     pending?.let { p ->
-        AlertDialog(onDismissRequest = { pending = null }, title = { Text("Use ${p.name}?") },
+        WakrAlert(onDismissRequest = { pending = null }, title = { Text("Use ${p.name}?") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(p.summary())
                 if (p.wake.unlockMissions.isNotEmpty()) Text("Changes during the lock require " +
                     p.wake.unlockMissions.joinToString { it.type.title } + ".")
                 Text("Replaces missions, snoozes, wake checks, fade, retries, backup and protection in this draft. Emergency stop is enabled. Save the alarm to apply.")
             } },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { WakrTextButton(onClick = {
                 onWake(p.applyTo(wake)); onMissions(p.missions); pending = null
             }) { Text("Use routine") } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } })
+            dismissButton = { WakrTextButton(onClick = { pending = null }) { Text("Cancel") } })
     }
     if (naming) {
         val clean = name.trim()
         val taken = (profiles + builtins).any { it.name.equals(clean, true) }
-        AlertDialog(onDismissRequest = { naming = false }, title = { Text("Save wake routine") },
+        WakrAlert(onDismissRequest = { naming = false }, title = { Text("Save wake routine") },
             text = { OutlinedTextField(name, { name = it.take(32) }, singleLine = true,
                 label = { Text("Routine name") }, isError = taken, supportingText = {
                     Text(if (taken) "Choose a different name." else "Saves missions and wake settings on this device.")
                 }) },
-            confirmButton = { TextButton(enabled = clean.isNotEmpty() && !taken, onClick = {
+            confirmButton = { WakrTextButton(enabled = clean.isNotEmpty() && !taken, onClick = {
                 vm.storeRoutine(clean, RoutineProfile(clean, wake, missions)); naming = false
             }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } })
+            dismissButton = { WakrTextButton(onClick = { naming = false }) { Text("Cancel") } })
     }
     removing?.let { p ->
-        AlertDialog(onDismissRequest = { removing = null }, title = { Text("Remove ${p.name}?") },
+        WakrAlert(onDismissRequest = { removing = null }, title = { Text("Remove ${p.name}?") },
             text = { Text("Existing alarms keep their settings.") },
-            confirmButton = { TextButton(onClick = { vm.storeRoutine(p.name, null); removing = null }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } })
+            confirmButton = { WakrTextButton(onClick = { vm.storeRoutine(p.name, null); removing = null }) { Text("Remove") } },
+            dismissButton = { WakrTextButton(onClick = { removing = null }) { Text("Cancel") } })
     }
 }

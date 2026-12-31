@@ -1,5 +1,8 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrSheet
+import com.wakr.app.ui.WakrIconButton
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,7 +100,7 @@ fun AddCitySheet(existing: List<WorldCity>, nowUtcMillis: Long,
     val searchColor by animateColorAsState(
         if (focused) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
         tween(180), label = "locationSearchFocus")
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet,
+    WakrSheet(onDismissRequest = onDismiss, sheetState = sheet,
         shape = AlarmSheetShape, dragHandle = {
             Box(Modifier.pointerInput(Unit) {
                 // Observe without consuming: Material still owns the drag and settling gesture.
@@ -118,7 +121,7 @@ fun AddCitySheet(existing: List<WorldCity>, nowUtcMillis: Long,
             TextField(value = query, onValueChange = { query = it; searching = true },
                 label = { Text("Search cities") }, singleLine = true, enabled = !closing,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                trailingIcon = { if (query.isNotEmpty()) WakrIconButton(onClick = { query = "" }) {
                     Icon(Icons.Outlined.Close, contentDescription = "Clear search")
                 } },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Search),

@@ -47,7 +47,7 @@ object ClockWidgetRenderer {
         val settings = store.settingsNow()
         val options = manager.getAppWidgetOptions(appWidgetId)
 
-        val views = build(context, config, settings, options)
+        val views = build(context, config, settings, options, appWidgetId)
         manager.updateAppWidget(appWidgetId, views)
     }
 
@@ -68,6 +68,7 @@ object ClockWidgetRenderer {
         config: WidgetConfig,
         settings: com.wakr.app.data.ClockSettings,
         options: Bundle,
+        widgetId: Int,
     ): RemoteViews {
         val density = context.resources.displayMetrics.density
         fun px(dp: Int) = (dp * density).roundToInt().coerceAtLeast(1)
@@ -83,7 +84,7 @@ object ClockWidgetRenderer {
 
         if (sizes.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val map = sizes.associateWith { size ->
-                one(context, config, settings, px(size.width.roundToInt()), px(size.height.roundToInt()))
+                one(context, config, settings, widgetId, px(size.width.roundToInt()), px(size.height.roundToInt()))
             }
             return RemoteViews(map)
         }
@@ -92,8 +93,8 @@ object ClockWidgetRenderer {
         val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
         val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
         val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
-        val portrait = one(context, config, settings, px(minW), px(maxH))
-        val landscape = one(context, config, settings, px(maxW), px(minH))
+        val portrait = one(context, config, settings, widgetId, px(minW), px(maxH))
+        val landscape = one(context, config, settings, widgetId, px(maxW), px(minH))
         return RemoteViews(landscape, portrait)
     }
 
@@ -101,6 +102,7 @@ object ClockWidgetRenderer {
         context: Context,
         config: WidgetConfig,
         settings: com.wakr.app.data.ClockSettings,
+        widgetId: Int,
         w: Int,
         h: Int,
     ): RemoteViews {
@@ -157,15 +159,7 @@ object ClockWidgetRenderer {
 
         applyDate(context, views, config, colours, face, w, h)
 
-        views.setOnClickPendingIntent(
-            android.R.id.background,
-            android.app.PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java),
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
-            ),
-        )
+        WidgetEntryPoints.bindClock(context, views, widgetId)
         return views
     }
 

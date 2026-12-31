@@ -45,7 +45,8 @@ internal fun WideClockPages(
     modifier: Modifier = Modifier,
 ) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val now by rememberWallTicker()
+    val seconds = LocalWorldOptions.current.showSeconds
+    val now by rememberWallTicker(if (seconds && !worldSelected) 1000L else 60_000L)
     val local = prettify(ZoneId.systemDefault().id).copy(region = "Local Time")
     val selected = cities.firstOrNull { it.id == selectedCityId } ?: local
     val clockCity = if (worldSelected) selected else local
@@ -59,7 +60,7 @@ internal fun WideClockPages(
     }
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val use24h = rememberSystem24HourFormat()
+    val use24h = world24Hour()
     BoxWithConstraints(modifier.fillMaxSize().worldClockAmbient(scheme.primary, scheme.surface.luminance() < .5f)) {
         val pane = (maxWidth - 24.dp) / 2
         val cityFadeBounds = remember(pane) { cityLightLayerOutsets((pane - 26.dp) / 2) }
@@ -115,7 +116,7 @@ internal fun WideClockPages(
                         WorldClockSubtitle(description)
                     } else {
                         val localTime = local.timeAt(now)
-                        val digits = localTime.format(DateTimeFormatter.ofPattern(if (use24h) "HH:mm:ss" else "hh:mm:ss"))
+                        val digits = localTime.format(DateTimeFormatter.ofPattern((if (use24h) "HH:mm" else "hh:mm") + if (seconds) ":ss" else ""))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             WorldClockDigitalReadout(digits, local.zone.id,
                                 scheme.onSurface, scheme.primary, modifier = Modifier.weight(1f))

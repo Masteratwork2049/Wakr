@@ -1,5 +1,11 @@
 package com.wakr.app.ui.sheets
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrChip
+import com.wakr.app.ui.WakrIconButton
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -81,13 +87,13 @@ internal fun QuickAlarmEditor(
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = if (quick) onCancel else onUp) {
+            WakrIconButton(onClick = if (quick) onCancel else onUp) {
                 Icon(if (quick) Icons.Outlined.Close else Icons.AutoMirrored.Outlined.ArrowBack, if (quick) "Cancel" else "Back")
             }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
             if (quick) {
-                IconButton(onClick = onPreview) { Icon(Icons.Outlined.PlayCircleOutline, "Preview alarm") }
-                if (showDelete) IconButton(onClick = { dialogue = "delete" }) { Icon(Icons.Outlined.Delete, "Delete alarm") }
+                WakrIconButton(onClick = onPreview) { Icon(Icons.Outlined.PlayCircleOutline, "Preview alarm") }
+                if (showDelete) WakrIconButton(onClick = { dialogue = "delete" }) { Icon(Icons.Outlined.Delete, "Delete alarm") }
             }
         }
         // Only the current page is measured. Slide its contents on a layer without moving Save.
@@ -201,7 +207,7 @@ internal fun QuickAlarmEditor(
                 }
             }
         }
-        Button(onClick = { if (quick) onSave(false) else onUp() },
+        WakrButton(onClick = { if (quick) onSave(false) else onUp() },
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 56.dp)) {
             Text(if (quick) "Save alarm" else "Done", style = MaterialTheme.typography.titleMedium)
         }
@@ -209,15 +215,15 @@ internal fun QuickAlarmEditor(
 
     val close = { dialogue = "" }
     when (dialogue) {
-        "delete" -> AlertDialog(onDismissRequest = close, title = { Text("Delete alarm?") },
-            confirmButton = { TextButton(onClick = { close(); onDelete() }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
+        "delete" -> WakrAlert(onDismissRequest = close, title = { Text("Delete alarm?") },
+            confirmButton = { WakrTextButton(onClick = { close(); onDelete() }) { Text("Delete") } },
+            dismissButton = { WakrTextButton(onClick = close) { Text("Cancel") } })
         "name" -> {
             var name by rememberSaveable { mutableStateOf(if (creating && alarm.label == "Alarm") "" else alarm.label) }
-            AlertDialog(onDismissRequest = close, title = { Text("Alarm name") },
+            WakrAlert(onDismissRequest = close, title = { Text("Alarm name") },
                 text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
-                confirmButton = { TextButton(onClick = { setName(name.trim()); close() }) { Text("Done") } },
-                dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
+                confirmButton = { WakrTextButton(onClick = { setName(name.trim()); close() }) { Text("Done") } },
+                dismissButton = { WakrTextButton(onClick = close) { Text("Cancel") } })
         }
         "time" -> EditTime(alarm.time, use24, close) { setTime(it); close() }
     }
@@ -230,21 +236,21 @@ private fun EditTime(time: LocalTime, use24: Boolean, close: () -> Unit, set: (L
     var pm by rememberSaveable { mutableStateOf(time.hour >= 12) }
     val hours = remember(use24) { if (use24) (0..23).toList() else (1..12).toList() }
     val minutes = remember { (0..59).toList() }
-    AlertDialog(onDismissRequest = close, title = { Text("Set time") }, text = {
+    WakrAlert(onDismissRequest = close, title = { Text("Set time") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AlarmWheel(Modifier.weight(1f), hours, hour, { "%02d".format(it) }, "Hour") { hour = it }
                 AlarmWheel(Modifier.weight(1f), minutes, minute, { "%02d".format(it) }, "Minute") { minute = it }
             }
             if (!use24) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilterChip(selected = !pm, onClick = { pm = false }, label = { Text("AM") })
-                FilterChip(selected = pm, onClick = { pm = true }, label = { Text("PM") })
+                WakrChip(selected = !pm, onClick = { pm = false }, label = { Text("AM") })
+                WakrChip(selected = pm, onClick = { pm = true }, label = { Text("PM") })
             }
             Text("Tap a number to type it.", style = MaterialTheme.typography.bodyMedium)
         }
-    }, confirmButton = { TextButton(onClick = {
+    }, confirmButton = { WakrTextButton(onClick = {
         set(LocalTime.of(if (use24) hour else hour % 12 + (if (pm) 12 else 0), minute))
-    }) { Text("Set") } }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
+    }) { Text("Set") } }, dismissButton = { WakrTextButton(onClick = close) { Text("Cancel") } })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -272,9 +278,9 @@ private fun BackupPanel(delay: Int, backupLabel: String, label: String, change: 
         Text("$delay min after " + label.ifBlank { "the main alarm" }, textAlign = TextAlign.Center)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
             listOf(5, 10, 15).forEach { n ->
-                FilterChip(selected = delay == n, onClick = { select(n) }, label = { Text("$n min") })
+                WakrChip(selected = delay == n, onClick = { select(n) }, label = { Text("$n min") })
             }
-            FilterChip(selected = delay !in listOf(5, 10, 15), onClick = { custom = true }, label = { Text("Custom") })
+            WakrChip(selected = delay !in listOf(5, 10, 15), onClick = { custom = true }, label = { Text("Custom") })
         }
     }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -285,11 +291,11 @@ private fun BackupPanel(delay: Int, backupLabel: String, label: String, change: 
     if (custom) {
         var input by rememberSaveable { mutableStateOf(previous.toString()) }
         val minutes = input.toIntOrNull() ?: 0
-        AlertDialog(onDismissRequest = { custom = false }, title = { Text("Backup interval") },
+        WakrAlert(onDismissRequest = { custom = false }, title = { Text("Backup interval") },
             text = { OutlinedTextField(input, { input = it.filter(Char::isDigit).take(3) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true, label = { Text("Minutes (1–120)") }, isError = minutes !in 1..120) },
-            confirmButton = { TextButton(enabled = minutes in 1..120, onClick = { select(minutes); custom = false }) { Text("Set") } },
-            dismissButton = { TextButton(onClick = { custom = false }) { Text("Cancel") } })
+            confirmButton = { WakrTextButton(enabled = minutes in 1..120, onClick = { select(minutes); custom = false }) { Text("Set") } },
+            dismissButton = { WakrTextButton(onClick = { custom = false }) { Text("Cancel") } })
     }
 }

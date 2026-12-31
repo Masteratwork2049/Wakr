@@ -1,5 +1,18 @@
 package com.wakr.app.ui.screens
 
+import com.wakr.app.ui.WakrAlert
+import com.wakr.app.ui.WakrTextButton
+import com.wakr.app.ui.WakrSwitch
+import com.wakr.app.ui.WakrIconButton
+import com.wakr.app.ui.WakrRadio
+
+import com.wakr.app.data.editPreset
+
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
+
 import com.wakr.app.ui.sheets.missedAlarmCountLabel
 
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -99,13 +112,9 @@ import com.wakr.app.data.formatPresetLabel
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -142,15 +151,23 @@ fun SettingsScreen(
     onChange: ((ClockSettings) -> ClockSettings) -> Unit,
     onBack: () -> Unit,
     onReopenOnboarding: () -> Unit = {},
+    onHealth: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var picker by remember { mutableStateOf<SettingsPicker?>(null) }
-    val scrollState = rememberScrollState()
-    val fadeDistance = with(LocalDensity.current) { 32.dp.toPx() }
-    val headerFalloff by animateFloatAsState(
-        targetValue = (scrollState.value / fadeDistance).coerceIn(0f, 1f),
-        label = "settingsHeaderFalloff",
-    )
+    val expanded = LocalAppWindowSizeInfo.current.isExpanded
+    var page by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var customizing by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val back: () -> Unit = {
+        when {
+            customizing -> customizing = false
+            !expanded && page != null -> page = null
+            query.isNotBlank() -> query = ""
+            else -> onBack()
+        }
+    }
+    androidx.activity.compose.BackHandler(customizing || (!expanded && page != null) || query.isNotBlank(), back)
 
     val timerSoundLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -187,7 +204,7 @@ fun SettingsScreen(
                     .size(52.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .elasticClickable(onClick = onBack),
+                    .elasticClickable(onClick = back),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -198,18 +215,32 @@ fun SettingsScreen(
             }
             Spacer(Modifier.width(18.dp))
             Text(
-                "Settings",
+                if (customizing) "Liquid Glass" else if (!expanded) page?.title ?: "Settings" else "Settings",
                 style = MaterialTheme.typography.headlineLargeEmphasized,
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
 
-        SettingsContentLayout(
-            modifier = Modifier.weight(1f),
-            foldedScroll = scrollState,
-            foldedFalloff = headerFalloff,
+        val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
+        AnimatedContent(targetState = customizing, modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                (fadeIn(tween(motion.duration(150))) + slideInVertically(tween(motion.duration(190))) { it / 36 })
+                    .togetherWith(fadeOut(tween(motion.duration(95)))).using(null)
+            }, label = "Glass settings") { showGlass ->
+        if (showGlass) {
+            GlassPreferences(settings.theme.glass, Modifier.fillMaxSize()) { edit ->
+                onChange { it.copy(theme = it.theme.copy(glass = edit(it.theme.glass))) }
+            }
+        } else SettingsContentLayout(
+            modifier = Modifier.fillMaxSize(), page = page, select = { page = it },
+            query = query, setQuery = { query = it }, onHealth = onHealth,
         ) { category ->
-            if (category == null || category == SettingsCategory.APPEARANCE) SettingsCard(title = "Appearance") {
+            if (category == SettingsCategory.APPEARANCE) SettingsCard(title = "Appearance") {
+                StylePreview(Modifier.padding(horizontal = 12.dp))
+                SurfaceSelector(settings.theme.glass, setEnabled = { value ->
+                    onChange { it.copy(theme = it.theme.copy(glass = it.theme.glass.copy(enabled = value))) }
+                }, customize = { customizing = true })
+                SettingsDivider()
                 SettingsNavigateRow(
                     icon = Icons.Outlined.SettingsBrightness,
                     title = "Theme",
@@ -257,7 +288,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (category == null || category == SettingsCategory.ALARMS) SettingsCard(title = "Alarms") {
+            if (category == SettingsCategory.ALARMS) SettingsCard(title = "Alarms") {
                 SettingsNavigateRow(
                     icon = Icons.Outlined.Schedule,
                     title = "Alarm card time format",
@@ -303,14 +334,24 @@ fun SettingsScreen(
 
             }
 
-            if (category == null || category == SettingsCategory.TIMERS) SettingsCard(title = "Timers") {
-                val timerSoundSubtitle = remember(settings.timers.soundUri) {
-                    when (val u = settings.timers.soundUri) {
+            if (category == SettingsCategory.TIMERS) SettingsCard(title = "Clock tools") {
+                SettingsNavigateRow(Icons.Outlined.Schedule, "World clock time format", settings.world.hourFormat.label,
+                    onClick = { picker = SettingsPicker.WORLD_FORMAT })
+                SettingsDivider()
+                SettingsSwitchRow(Icons.Outlined.Schedule, "Show seconds", "World clock digital time",
+                    checked = settings.world.showSeconds, onCheckedChange = { value ->
+                        onChange { it.copy(world = it.world.copy(showSeconds = value)) }
+                    })
+                SettingsDivider()
+                val timerSoundSubtitle by androidx.compose.runtime.produceState("Default alarm sound", settings.timers.soundUri) {
+                    val uri = settings.timers.soundUri
+                    value = when (uri) {
                         null -> "Default alarm sound"
                         SILENT -> "Silent"
-                        else -> runCatching {
-                            RingtoneManager.getRingtone(context, Uri.parse(u))?.getTitle(context)
-                        }.getOrNull() ?: "Default alarm sound"
+                        else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { RingtoneManager.getRingtone(context, Uri.parse(uri))?.getTitle(context) }
+                                .getOrNull() ?: "Default alarm sound"
+                        }
                     }
                 }
                 SettingsNavigateRow(
@@ -337,7 +378,9 @@ fun SettingsScreen(
                 SettingsNavigateRow(
                     icon = Icons.Outlined.Timer,
                     title = "Timer presets",
-                    subtitle = settings.timers.presets.joinToString(", ") { formatPresetLabel(it) },
+                    subtitle = settings.timers.presets.mapIndexed { i, seconds ->
+                        settings.timers.names.getOrNull(i).orEmpty().ifBlank { formatPresetLabel(seconds) }
+                    }.joinToString(", "),
                     onClick = { picker = SettingsPicker.PRESETS },
                 )
                 SettingsDivider()
@@ -352,7 +395,10 @@ fun SettingsScreen(
                 )
             }
 
-            if (category == null || category == SettingsCategory.MISCELLANEOUS) SettingsCard(title = "MISCELLANEOUS") {
+            if (category == SettingsCategory.WIDGETS) SettingsCard(title = "Widgets") {
+                WidgetShortcuts()
+            }
+            if (category == SettingsCategory.MISCELLANEOUS) SettingsCard(title = "General") {
                 SettingsNavigateRow(
                     icon = Icons.Outlined.Home,
                     title = "Default startup page",
@@ -368,7 +414,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (category == null || category == SettingsCategory.ABOUT) SettingsCard(title = "About") {
+            if (category == SettingsCategory.ABOUT) SettingsCard(title = "About") {
                 SettingsNavigateRow(
                     icon = Icons.Outlined.PrivacyTip,
                     title = "Privacy",
@@ -393,10 +439,18 @@ fun SettingsScreen(
             Spacer(Modifier.height(4.dp))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
+        }
     }
 
     picker?.let { current ->
         when (current) {
+            SettingsPicker.WORLD_FORMAT -> ChoicePickerDialog(
+                title = "World clock time format", value = settings.world.hourFormat,
+                options = com.wakr.app.data.HourFormat.entries, label = { it.label },
+                onDismiss = { picker = null }, onSelect = { value ->
+                    onChange { it.copy(world = it.world.copy(hourFormat = value)) }
+                    picker = null
+                })
             SettingsPicker.MOTION -> ChoicePickerDialog(
                 title = "Motion", value = settings.theme.motion, options = WakrMotion.entries, label = { it.label },
                 onDismiss = { picker = null },
@@ -480,10 +534,10 @@ fun SettingsScreen(
                 },
             )
             SettingsPicker.PRESETS -> TimerPresetsDialog(
-                presets = settings.timers.presets,
+                presets = settings.timers,
                 onDismiss = { picker = null },
                 onSave = { newPresets ->
-                    onChange { it.copy(timers = it.timers.copy(presets = newPresets)) }
+                    onChange { it.copy(timers = it.timers.copy(presets = newPresets.presets, names = newPresets.names)) }
                     picker = null
                 },
             )
@@ -501,12 +555,24 @@ fun SettingsScreen(
 
 }
 
-private enum class SettingsCategory(val title: String, val subtitle: String, val icon: ImageVector) {
-    APPEARANCE("Appearance", "Theme, colours and display", Icons.Outlined.Palette),
-    ALARMS("Alarms", "Silence, snooze and calendar", Icons.Outlined.NotificationsNone),
-    TIMERS("Timers", "Sounds, presets and vibration", Icons.Outlined.HourglassEmpty),
-    MISCELLANEOUS("Miscellaneous", "Startup page and setup", Icons.Outlined.Home),
-    ABOUT("About", "Version and privacy", Icons.Outlined.Info),
+private enum class SettingsCategory(
+    val title: String, val subtitle: String, val icon: ImageVector, val terms: String,
+) {
+    APPEARANCE("Appearance", "Colour, Liquid Glass and motion", Icons.Outlined.Palette,
+        "theme color palette tint frost clear surface style classic glass controls pure black dark light first light monochrome wallpaper reduced motion navigation dock switches sliders"),
+    ALARMS("Alarms", "Layout, snooze and defaults", Icons.Outlined.NotificationsNone,
+        "alarm card time format grid list adaptive silence missed repeats week start snooze length 12 hour 24 hour"),
+    TIMERS("Clock tools", "Timers and world clock", Icons.Outlined.HourglassEmpty,
+        "timer sound ringtone presets name vibration show seconds time format 12 hour 24 hour"),
+    WIDGETS("Widgets", "Home screen clocks", Icons.Outlined.Widgets,
+        "analog analogue digital add edit clock translucent background"),
+    MISCELLANEOUS("General", "Opening tab and setup", Icons.Outlined.Home,
+        "default startup page first launch permissions"),
+    ABOUT("About & privacy", "Version and city data", Icons.Outlined.Info, "license city data telemetry"),
+    ;
+    fun matches(query: String): Boolean = query.trim().split(" ").all { word ->
+        "$title $subtitle $terms".contains(word, ignoreCase = true)
+    }
 }
 
 // Only the expanded presentation changes; the same controls and callbacks serve both layouts.
@@ -514,23 +580,53 @@ private val LocalSettingsCategory = staticCompositionLocalOf<SettingsCategory?> 
 
 @Composable
 private fun SettingsContentLayout(
-    foldedScroll: ScrollState,
-    foldedFalloff: Float,
+    page: SettingsCategory?, select: (SettingsCategory) -> Unit,
+    query: String, setQuery: (String) -> Unit, onHealth: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable (SettingsCategory?) -> Unit,
 ) {
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
+    val matches = remember(query) { SettingsCategory.entries.filter { it.matches(query) } }
+    val health = "Alarm health test volume battery notifications full screen permissions".contains(query.trim(), true)
+    val search: @Composable () -> Unit = {
+        OutlinedTextField(value = query, onValueChange = setQuery,
+            placeholder = { Text("Search settings") }, singleLine = true,
+            shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth(),
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            trailingIcon = if (query.isEmpty()) null else ({
+                WakrIconButton(onClick = { setQuery("") }) {
+                    Icon(Icons.Outlined.Close, "Clear search")
+                }
+            }))
+        if (matches.isEmpty() && !health) Text("No settings found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val healthRow: @Composable () -> Unit = {
+        if (health) SettingsNavigateRow(Icons.Outlined.HealthAndSafety, "Alarm health",
+            "Check access or ring a test alarm", onClick = onHealth)
+    }
     if (!LocalAppWindowSizeInfo.current.isExpanded) {
-        Column(
-            modifier.fillMaxWidth()
-                .progressiveListEdgeMask(topStrength = foldedFalloff, bottomStrength = 0f)
-                .verticalScroll(foldedScroll)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) { content(null) }
+        AnimatedContent(targetState = page, modifier = modifier.fillMaxWidth(), transitionSpec = {
+            (fadeIn(tween(motion.duration(155))) + slideInVertically(tween(motion.duration(195))) { it / 40 })
+                .togetherWith(fadeOut(tween(motion.duration(105)))).using(null)
+        }, label = "Settings page") { screen ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (screen == null) {
+                    search()
+                    matches.forEach { category ->
+                        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer,
+                            RoundedCornerShape(22.dp))) {
+                            SettingsNavigateRow(category.icon, category.title, category.subtitle, onClick = { select(category) })
+                        }
+                    }
+                    healthRow()
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                } else content(screen)
+            }
+        }
         return
     }
-
-    var selected by rememberSaveable { mutableStateOf(SettingsCategory.APPEARANCE) }
+    val selected = page ?: SettingsCategory.APPEARANCE
     val categoryScrolls = SettingsCategory.entries.associateWith { category ->
         androidx.compose.runtime.key(category) { rememberScrollState() }
     }
@@ -567,7 +663,9 @@ private fun SettingsContentLayout(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsCategory.entries.forEach { category ->
+                search()
+                healthRow()
+                matches.forEach { category ->
                     val active = category == selected
                     val background by animateColorAsState(
                         if (active) MaterialTheme.colorScheme.primaryContainer
@@ -578,7 +676,7 @@ private fun SettingsContentLayout(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
                             .background(background)
                             .border(1.dp, panelBorder, RoundedCornerShape(22.dp))
-                            .selectable(active, role = Role.Tab, onClick = { selected = category })
+                            .selectable(active, role = Role.Tab, onClick = { select(category) })
                             .padding(horizontal = 12.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (compactMenu) 8.dp else 12.dp),
@@ -624,15 +722,9 @@ private fun SettingsContentLayout(
                 label = "settingsCategoryContent",
             ) { category ->
                 val scroll = categoryScrolls.getValue(category)
-                val falloffDistance = with(LocalDensity.current) { 32.dp.toPx() }
-                val falloff by animateFloatAsState(
-                    (scroll.value / falloffDistance).coerceIn(0f, 1f),
-                    label = "settingsCategoryFalloff",
-                )
                 CompositionLocalProvider(LocalSettingsCategory provides category) {
                     Column(
                         Modifier.fillMaxSize()
-                            .progressiveListEdgeMask(topStrength = falloff, bottomStrength = 0f)
                             .verticalScroll(scroll).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) { content(category) }
@@ -652,7 +744,7 @@ private fun Modifier.expandedSettingsTile(): Modifier = if (LocalSettingsCategor
 } else this
 
 private enum class SettingsPicker {
-    MOTION, ALARM_CARD_FORMAT, ALARM_LAYOUT, MISSED_ALARMS, THEME, SILENCE, SNOOZE, WEEK_START, PRIVACY, PRESETS, STARTUP_PAGE,
+    MOTION, WORLD_FORMAT, ALARM_CARD_FORMAT, ALARM_LAYOUT, MISSED_ALARMS, THEME, SILENCE, SNOOZE, WEEK_START, PRIVACY, PRESETS, STARTUP_PAGE,
 }
 
 @Composable
@@ -661,14 +753,14 @@ private fun DefaultStartupPageDialog(
     onDismiss: () -> Unit,
     onSelect: (DefaultStartupPage) -> Unit,
 ) {
-    AlertDialog(
+    WakrAlert(
         properties = DialogProperties(usePlatformDefaultWidth = !compactSettingsDialog()),
         modifier = if (compactSettingsDialog()) Modifier.padding(horizontal = 24.dp).widthIn(max = 560.dp).fillMaxWidth() else Modifier,
         onDismissRequest = onDismiss,
         title = { Text("Default startup page") },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            WakrTextButton(onClick = onDismiss) {
                 Text("Cancel")
             }
         },
@@ -688,7 +780,7 @@ private fun DefaultStartupPageDialog(
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (option == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
-                        RadioButton(
+                        WakrRadio(
                             selected = option == current,
                             onClick = { onSelect(option) },
                         )
@@ -734,13 +826,6 @@ private fun SettingsCard(
             )
             .padding(top = 18.dp, bottom = 8.dp),
     ) {
-        Text(
-            title.uppercase(),
-            style = MaterialTheme.typography.labelLargeEmphasized,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-        )
-        Spacer(Modifier.height(4.dp))
         content()
     }
 }
@@ -835,7 +920,7 @@ private fun SettingsSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        WakrSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -885,10 +970,12 @@ private fun PalettePickerRow(
     onSelect: (Palette) -> Unit,
 ) {
     val context = LocalContext.current
-    val wallpaper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) androidx.compose.material3.dynamicDarkColorScheme(context)
-        else androidx.compose.material3.dynamicLightColorScheme(context)
-    } else null
+    val wallpaper = remember(dark, context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (dark) androidx.compose.material3.dynamicDarkColorScheme(context)
+            else androidx.compose.material3.dynamicLightColorScheme(context)
+        } else null
+    }
 
     Column(Modifier.fillMaxWidth().expandedSettingsTile().padding(vertical = 12.dp)) {
         Row(
@@ -911,18 +998,16 @@ private fun PalettePickerRow(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            listOf(WakrStyle.FIRST_LIGHT, WakrStyle.MONOCHROME).forEach { option ->
+            items(listOf(WakrStyle.FIRST_LIGHT, WakrStyle.MONOCHROME)) { option ->
                 PaletteSwatch(option.label, wakrScheme(option, dark).primary,
                     !dynamic && style == option) { onStyle(option) }
             }
-            if (wallpaper != null) {
+            if (wallpaper != null) item {
                 PaletteSwatch(
                     name = "Wallpaper",
                     color = wallpaper.primary,
@@ -930,7 +1015,7 @@ private fun PalettePickerRow(
                     onClick = onDynamic,
                 )
             }
-            Palette.entries.forEach { palette ->
+            items(Palette.entries) { palette ->
                 PaletteSwatch(
                     name = palette.displayName,
                     color = paletteSwatchColor(palette, dark),
@@ -1021,12 +1106,12 @@ private fun <T> ChoicePickerDialog(
     onDismiss: () -> Unit,
     onSelect: (T) -> Unit,
 ) {
-    AlertDialog(
+    WakrAlert(
         properties = DialogProperties(usePlatformDefaultWidth = !compactSettingsDialog()),
         modifier = if (compactSettingsDialog()) Modifier.padding(horizontal = 24.dp).widthIn(max = 560.dp).fillMaxWidth() else Modifier,
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { WakrTextButton(onClick = onDismiss) { Text("Cancel") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 options.forEach { option ->
@@ -1038,7 +1123,7 @@ private fun <T> ChoicePickerDialog(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = option == value, onClick = null)
+                        WakrRadio(selected = option == value, onClick = null)
                         Spacer(Modifier.width(8.dp))
                         Text(label(option), style = MaterialTheme.typography.bodyLarge)
                     }
@@ -1066,12 +1151,12 @@ private fun ThemePickerDialog(
 
 @Composable
 private fun PrivacyDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    WakrAlert(
         properties = DialogProperties(usePlatformDefaultWidth = !compactSettingsDialog()),
         modifier = if (compactSettingsDialog()) Modifier.padding(horizontal = 24.dp).widthIn(max = 560.dp).fillMaxWidth() else Modifier,
         onDismissRequest = onDismiss,
         title = { Text("Privacy") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { WakrTextButton(onClick = onDismiss) { Text("Close") } },
         text = {
             Text(
                 "No accounts, analytics, crash reporting or advertising ID. The app has no " +
@@ -1091,33 +1176,33 @@ private fun minutesLabel(minutes: Int): String = when (minutes) {
 
 @Composable
 fun TimerPresetsDialog(
-    presets: List<Int>,
+    presets: com.wakr.app.data.TimerSettings,
     onDismiss: () -> Unit,
-    onSave: (List<Int>) -> Unit,
+    onSave: (com.wakr.app.data.TimerSettings) -> Unit,
 ) {
     var currentPresets by remember(presets) {
-        mutableStateOf(normalizedTimerPresets(presets))
+        mutableStateOf(presets.copy(presets = normalizedTimerPresets(presets.presets)))
     }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
 
-    AlertDialog(
+    WakrAlert(
         properties = DialogProperties(usePlatformDefaultWidth = !compactSettingsDialog()),
         modifier = if (compactSettingsDialog()) Modifier.padding(horizontal = 24.dp).widthIn(max = 560.dp).fillMaxWidth() else Modifier,
         onDismissRequest = onDismiss,
         title = { Text("Timer presets") },
         confirmButton = {
-            TextButton(onClick = { onSave(currentPresets) }) {
+            WakrTextButton(onClick = { onSave(currentPresets) }) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            WakrTextButton(onClick = onDismiss) {
                 Text("Cancel")
             }
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                currentPresets.forEachIndexed { index, seconds ->
+                currentPresets.presets.forEachIndexed { index, seconds ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1128,7 +1213,7 @@ fun TimerPresetsDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Preset ${index + 1}",
+                            currentPresets.names.getOrNull(index).orEmpty().ifBlank { "Preset ${index + 1}" },
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -1154,12 +1239,11 @@ fun TimerPresetsDialog(
     editingIndex?.let { index ->
         SinglePresetEditDialog(
             title = "Preset ${index + 1}",
-            initialSeconds = currentPresets[index],
+            initialSeconds = currentPresets.presets[index],
+            initialName = currentPresets.names.getOrNull(index).orEmpty(),
             onDismiss = { editingIndex = null },
-            onConfirm = { newSeconds ->
-                val updated = currentPresets.toMutableList()
-                updated[index] = newSeconds
-                currentPresets = updated
+            onConfirm = { newSeconds, name ->
+                currentPresets = currentPresets.editPreset(index, newSeconds, name)
                 editingIndex = null
             },
         )
@@ -1171,8 +1255,10 @@ internal fun SinglePresetEditDialog(
     title: String,
     initialSeconds: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    initialName: String,
+    onConfirm: (Int, String) -> Unit,
 ) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
     var minText by remember { mutableStateOf((initialSeconds / 60).toString()) }
     var secText by remember { mutableStateOf((initialSeconds % 60).toString()) }
 
@@ -1193,30 +1279,32 @@ internal fun SinglePresetEditDialog(
         )
     }
 
-    AlertDialog(
+    WakrAlert(
         properties = DialogProperties(usePlatformDefaultWidth = !compactSettingsDialog()),
         modifier = if (compactSettingsDialog()) Modifier.padding(horizontal = 24.dp).widthIn(max = 560.dp).fillMaxWidth() else Modifier,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         confirmButton = {
-            TextButton(
+            WakrTextButton(
                 onClick = {
                     val m = minText.toIntOrNull() ?: 0
                     val s = secText.toIntOrNull() ?: 0
                     val total = (m * 60 + s).coerceIn(1, 86399)
-                    onConfirm(total)
+                    onConfirm(total, name.trim())
                 },
             ) {
                 Text("Set")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            WakrTextButton(onClick = onDismiss) {
                 Text("Cancel")
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(30) },
+                    singleLine = true, label = { Text("Name (optional)") }, modifier = Modifier.fillMaxWidth())
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1246,155 +1334,39 @@ internal fun SinglePresetEditDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                HorizontalEdgeBlurContainer(fadeLength = 16.dp) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(quickOptions) { (secs, label) ->
-                            val currentSecs = (minText.toIntOrNull() ?: 0) * 60 + (secText.toIntOrNull() ?: 0)
-                            val isSelected = currentSecs == secs
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.surfaceContainerHighest
-                                    )
-                                    .clickable {
-                                        minText = (secs / 60).toString()
-                                        secText = (secs % 60).toString()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurface,
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    items(quickOptions) { (secs, label) ->
+                        val currentSecs = (minText.toIntOrNull() ?: 0) * 60 + (secText.toIntOrNull() ?: 0)
+                        val isSelected = currentSecs == secs
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest
                                 )
-                            }
+                                .clickable {
+                                    minText = (secs / 60).toString()
+                                    secText = (secs % 60).toString()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     }
                 }
             }
         },
     )
-}
-
-@Composable
-private fun HorizontalEdgeBlurContainer(
-    modifier: Modifier = Modifier,
-    fadeLength: Dp = 20.dp,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
-            .drawWithContent {
-                // Step 1: Draw base scrolling horizontal content
-                drawContent()
-
-                val width = size.width
-                val height = size.height
-                val fadePx = fadeLength.toPx()
-
-                if (width <= 0f || height <= 0f || fadePx <= 0f) return@drawWithContent
-
-                // Step 2: On Android 12+, render genuine progressive hardware blur overlays at left and right edges
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    drawIntoCanvas { canvas ->
-                        val nativeCanvas = canvas.nativeCanvas
-
-                        val blurPaint = Paint().apply {
-                            isAntiAlias = true
-                            setPaintBlurEffect(this, 24f, Shader.TileMode.DECAL)
-                        }
-
-                        // Left edge hardware blur overlay
-                        val leftSave = nativeCanvas.saveLayer(
-                            0f, 0f, fadePx, height, blurPaint
-                        )
-                        drawContent()
-
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Black,
-                                    Color.Black.copy(alpha = 0.60f),
-                                    Color.Transparent,
-                                ),
-                                startX = 0f,
-                                endX = fadePx,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                        nativeCanvas.restoreToCount(leftSave)
-
-                        // Right edge hardware blur overlay
-                        val rightStart = width - fadePx
-                        if (rightStart > 0f) {
-                            val rightSave = nativeCanvas.saveLayer(
-                                rightStart, 0f, width, height, blurPaint
-                            )
-                            drawContent()
-
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.60f),
-                                        Color.Black,
-                                    ),
-                                    startX = rightStart,
-                                    endX = width,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                            nativeCanvas.restoreToCount(rightSave)
-                        }
-                    }
-                }
-
-                // Step 3: Draw smooth alpha gradient falloff at left & right edges
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black,
-                        ),
-                        startX = 0f,
-                        endX = fadePx,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Black,
-                            Color.Transparent,
-                        ),
-                        startX = width - fadePx,
-                        endX = width,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            },
-    ) {
-        content()
-    }
-}
-
-@RequiresApi(Build.VERSION_CODES.S)
-private fun setPaintBlurEffect(paint: Paint, radius: Float, tileMode: Shader.TileMode) {
-    runCatching {
-        val method = paint.javaClass.getMethod("setRenderEffect", RenderEffect::class.java)
-        method.invoke(paint, RenderEffect.createBlurEffect(radius, radius, tileMode))
-    }
 }
 
 /** Material's minimum dialog width must yield to real side gutters in compact windows. */

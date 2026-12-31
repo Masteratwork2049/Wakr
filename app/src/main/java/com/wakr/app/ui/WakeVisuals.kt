@@ -28,7 +28,8 @@ internal fun AlarmNamePill(name: String, accent: Boolean = false, enabled: Boole
         enabled -> colors.onSurface
         else -> colors.onSurfaceVariant
     }
-    Row(Modifier.background(if (strong) colors.primary else colors.surfaceContainerHighest, CircleShape)
+    val base = if (strong) colors.primary else colors.surfaceContainerHighest
+    Row(Modifier.liquid(com.wakr.app.data.GlassPart.LABEL, CircleShape, base, classic = base, bright = strong)
         .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Icon(Icons.Outlined.NotificationsNone, null, Modifier.size(16.dp),
