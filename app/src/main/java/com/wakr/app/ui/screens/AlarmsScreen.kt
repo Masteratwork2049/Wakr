@@ -859,7 +859,7 @@ private fun AlarmTile(
                     Column(Modifier.weight(1f)) {
                         if (alarm.label.isNotBlank()) AlarmNamePill(alarm.label, enabled = armed)
                         Text(summary.status ?: summary.repeat, color = ink, style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     toggle()
                 }
