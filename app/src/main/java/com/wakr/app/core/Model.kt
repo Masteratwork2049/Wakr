@@ -59,12 +59,13 @@ data class Alarm(
     val occurrenceCount: Long = 0,
     /** Original occurrence owning a pending backup, even across snoozes or direct boot. */
     val backupFor: Long? = null,
+    val group: AlarmGroup? = null,
 ) {
     val isOneShot: Boolean get() = days.isEmpty()
 
     /** The next instant this alarm would sound, or null when it is off. */
     fun nextFire(now: ZonedDateTime): ZonedDateTime? {
-        if (!enabled || pausedByGroup) return null
+        if (!enabled || pausedByGroup || group?.paused == true) return null
         val zone = scheduleZone(now.zone)
         val local = now.withZoneSameInstant(zone)
         val today = local.toLocalDate()
@@ -74,28 +75,17 @@ data class Alarm(
             if (pending.isAfter(now) && (resume == null || pending.toLocalDate() >= resume))
                 return pending.withZoneSameInstant(now.zone)
         }
-        if (isOneShot && wake.relativeTriggerMillis != null) {
+        if (!isOneShot) return nextRepeat(local, resume)?.withZoneSameInstant(now.zone)
+        if (wake.relativeTriggerMillis != null) {
             val at = java.time.Instant.ofEpochMilli(wake.relativeTriggerMillis).atZone(now.zone)
             return at.takeIf { it.isAfter(now) && skippedOccurrenceMillis != wake.relativeTriggerMillis }
         }
         val start = maxOf(today, resume ?: today)
-        val fixed = wake.scheduledDateEpochDay?.takeIf { isOneShot }?.let(LocalDate::ofEpochDay)
-        fun scheduledTime(date: LocalDate): ZonedDateTime {
-            val minute = onceMinute?.takeIf { date.toEpochDay() == onceDay && it in 0..1439 }
-            val wall = minute?.let { LocalTime.of(it / 60, it % 60) } ?: time
-            return date.atTime(wall.withSecond(0).withNano(0)).atZone(zone)
-        }
-        val dates = when {
-            fixed != null -> sequenceOf(fixed)
-            isOneShot -> {
-                val first = scheduledTime(start)
-                sequenceOf(if (first.isAfter(now)) start else start.plusDays(1))
-            }
-            else -> (0L..14L).asSequence().map(start::plusDays).filter { it.dayOfWeek in days }
-        }
-        return dates.filter { it >= start && it != skippedOccurrenceDate }
-            .map { scheduledTime(it) }
-            .firstOrNull { it.isAfter(now) && it.toInstant().toEpochMilli() != skippedOccurrenceMillis }
+        val fixed = wake.scheduledDateEpochDay?.let(LocalDate::ofEpochDay)
+        fun at(day: LocalDate) = day.atTime(time.withSecond(0).withNano(0)).atZone(zone)
+        val date = fixed ?: if (at(start).isAfter(now)) start else start.plusDays(1)
+        if (date < start || date == skippedOccurrenceDate) return null
+        return at(date).takeIf { it.isAfter(now) && it.toInstant().toEpochMilli() != skippedOccurrenceMillis }
             ?.withZoneSameInstant(now.zone)
     }
 

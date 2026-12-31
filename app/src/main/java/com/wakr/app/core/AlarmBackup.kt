@@ -6,7 +6,7 @@ import java.time.ZoneId
 internal data class BackupTicket(val original: Long, val due: Long)
 
 private fun Alarm.ticket(original: Long): BackupTicket? {
-    if (isWakeCheckRetry || pausedByGroup || wake.backupMinutes !in 1..120 || original <= 0) return null
+    if (isWakeCheckRetry || pausedByGroup || group?.paused == true || wake.backupMinutes !in 1..120 || original <= 0) return null
     return BackupTicket(original, original + wake.backupMinutes * 60_000L)
 }
 
@@ -44,7 +44,7 @@ internal fun Alarm.beginRing(at: Long, zone: ZoneId): Alarm {
         missedRetries = if (continuation) missedRetries else 0,
         enabled = !isOneShot, snoozedUntilMillis = null, skippedOccurrenceMillis = at,
         skippedOccurrenceDate = if (continuation) skippedOccurrenceDate
-            else Instant.ofEpochMilli(at).atZone(scheduleZone(zone)).toLocalDate(),
+            else occurrenceDay(Instant.ofEpochMilli(at).atZone(zone)),
     )
 }
 

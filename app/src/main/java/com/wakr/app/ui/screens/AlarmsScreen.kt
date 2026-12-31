@@ -84,6 +84,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.Check
@@ -250,7 +251,7 @@ fun AlarmsScreen(
     alarmLayout: com.wakr.app.data.AlarmLayout = com.wakr.app.data.AlarmLayout.GRID,
     onDuplicate: (List<Alarm>) -> Unit = {},
     onDeleteAlarms: ((Set<Long>) -> Unit)? = null,
-    onSelectionCountChange: ((Int) -> Unit)? = null,
+    onSelectionChange: ((Set<Long>) -> Unit)? = null,
     clearSelectionSignal: Int = 0,
     deleteClickSignal: Int = 0,
     selectAllSignal: Int = 0,
@@ -307,8 +308,8 @@ fun AlarmsScreen(
     val inSelectionMode = selectedIds.isNotEmpty()
     var showDeleteConfirmSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedIds.size) {
-        onSelectionCountChange?.invoke(selectedIds.size)
+    LaunchedEffect(selectedIds) {
+        onSelectionChange?.invoke(selectedIds)
     }
 
     LaunchedEffect(clearSelectionSignal) {
@@ -498,7 +499,7 @@ fun AlarmsScreen(
                                 ) {
                                     AlarmTile(
                                         alarm = alarm, now = now, next = next?.alarm?.id == alarm.id,
-                                        maxTileWidth = limit, tileWidth = rowWidth, fit = if (alarm.time.hour < 12) am else pm,
+                                        maxTileWidth = limit, tileWidth = rowWidth, amFit = am, pmFit = pm,
                                         compact = adaptive && !inSelectionMode,
                                         listLayout = listLayout, order = order,
                                         selected = alarm.id in selectedIds || (widePane && editingAlarm?.id == alarm.id),
@@ -736,7 +737,7 @@ private fun AlarmTile(
     order: List<DayOfWeek>,
     selected: Boolean = false,
     inSelectionMode: Boolean = false,
-    maxTileWidth: Dp, tileWidth: Dp, fit: TimeFit?, compact: Boolean,
+    maxTileWidth: Dp, tileWidth: Dp, amFit: TimeFit?, pmFit: TimeFit?, compact: Boolean,
     listLayout: Boolean = false,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
@@ -744,11 +745,13 @@ private fun AlarmTile(
 ) {
     val view = LocalView.current
     val windowExpanded = LocalAppWindowSizeInfo.current.isExpanded
-    val armed = alarm.enabled && !alarm.pausedByGroup
+    val switchedOn = alarm.enabled && !alarm.pausedByGroup
+    val armed = switchedOn && alarm.group?.paused != true
     val colors = MaterialTheme.colorScheme
     val motion = LocalWakrMotion.current
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val summary = remember(alarm, now, order, locale) { alarm.present(now, order, locale) }
+    val fit = if (summary.displayTime.hour < 12) amFit else pmFit
     val badge = summary.status.orEmpty()
     // Interpolate only the painted surface. Creating a different variable typeface on every
     // animation frame also invalidates the measured clock and day labels.
@@ -761,8 +764,8 @@ private fun AlarmTile(
     val fill = androidx.compose.animation.core.animateFloatAsState(
         if (armed || selected) 1f else 0f, animationSpec = tween(motion.duration(230)), label = "Arm alarm")
     val use24h = com.wakr.app.ui.LocalAlarmCards24Hour.current
-    val hour12 = if (use24h) alarm.time.hour else (alarm.time.hour % 12).takeIf { it != 0 } ?: 12
-    val meridiem = if (use24h) "" else if (alarm.time.hour < 12) "AM" else "PM"
+    val hour12 = if (use24h) summary.displayTime.hour else (summary.displayTime.hour % 12).takeIf { it != 0 } ?: 12
+    val meridiem = if (use24h) "" else if (summary.displayTime.hour < 12) "AM" else "PM"
 
     Box(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = maxTileWidth)) {
     val inset = CONTENT_INSET_DP.dp
@@ -810,7 +813,7 @@ private fun AlarmTile(
                 contentDescription = buildString {
                     if (badge.isNotEmpty()) append("$badge, ")
                     if (selected) append("Selected, ")
-                    append("%d:%02d %s".format(hour12, alarm.time.minute, meridiem))
+                    append("%d:%02d %s".format(hour12, summary.displayTime.minute, meridiem))
                     if (alarm.label.isNotBlank()) append(", ${alarm.label}")
                     append(", ${alarm.repeatLabel()}")
                     append(if (armed) ", on" else ", off")
@@ -822,7 +825,7 @@ private fun AlarmTile(
     ) {
             val toggle: @Composable () -> Unit = {
                 Switch(
-                    checked = armed,
+                    checked = switchedOn,
                     modifier = Modifier.graphicsLayer {
                         if (windowExpanded) {
                             scaleX = .88f
@@ -850,8 +853,8 @@ private fun AlarmTile(
             if (compact && LocalDensity.current.fontScale <= 1.25f && tileWidth >= 310.dp) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val stamp = remember(hour12, alarm.time, meridiem) {
-                        (if (meridiem.isBlank()) "%02d:%02d" else "%d:%02d").format(hour12, alarm.time.minute)
+                    val stamp = remember(hour12, summary.displayTime, meridiem) {
+                        (if (meridiem.isBlank()) "%02d:%02d" else "%d:%02d").format(hour12, summary.displayTime.minute)
                     }
                     Text(stamp, color = ink, style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = ClockFace.family(32f, width = 72f, weight = 460)))
@@ -903,7 +906,7 @@ private fun AlarmTile(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         AlarmTimeReadout(
-                            time = alarm.time, use24h = use24h, capHeight = hourCap,
+                            time = summary.displayTime, use24h = use24h, capHeight = hourCap,
                             ink = ink, weight = weight,
                             modifier = Modifier.fillMaxWidth().padding(start = gridFit.padStart, end = gridFit.padEnd),
                         )
@@ -936,8 +939,8 @@ private fun AlarmListRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (alarm.label.isNotBlank()) AlarmNamePill(alarm.label, next, enabled)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val stamp = remember(hour, alarm.time, meridiem) {
-                    (if (meridiem.isBlank()) "%02d:%02d" else "%d:%02d").format(hour, alarm.time.minute)
+                val stamp = remember(hour, summary.displayTime, meridiem) {
+                    (if (meridiem.isBlank()) "%02d:%02d" else "%d:%02d").format(hour, summary.displayTime.minute)
                 }
                 val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                 val size = ((tileWidth.value - 102f - (if (selected) 34f else 0f)) / (3.3f * scale))
@@ -973,6 +976,7 @@ fun SelectionToolbar(
     deleteDescription: String = "Delete selected alarms",
     onSelectAll: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
+    onGroup: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -1009,6 +1013,9 @@ fun SelectionToolbar(
             SelectAllIcon(actionColor)
         }
 
+        if (onGroup != null) IconButton(onClick = onGroup) {
+            Icon(Icons.Outlined.Folder, contentDescription = "Add to group", tint = actionColor)
+        }
         if (onDuplicate != null) IconButton(onClick = onDuplicate) {
             Icon(Icons.Outlined.ContentCopy, contentDescription = "Duplicate selected alarms", tint = actionColor)
         }

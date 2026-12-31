@@ -97,6 +97,7 @@ import com.wakr.app.core.WorldCity
 import com.wakr.app.data.DefaultStartupPage
 import com.wakr.app.data.AlarmLayout
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Folder
 import com.wakr.app.data.order
 import com.wakr.app.ui.screens.AlarmsScreen
 import androidx.compose.material.icons.outlined.WbSunny
@@ -247,7 +248,9 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 pendingWorldCityId = null
             }
         }
-        var alarmSelectionCount by remember { mutableIntStateOf(0) }
+        var alarmSelection by remember { mutableStateOf(emptySet<Long>()) }
+        val alarmSelectionCount = alarmSelection.size
+        var groupSelection by remember { mutableStateOf<Set<Long>?>(null) }
         var clearSelectionSignal by remember { mutableIntStateOf(0) }
         var selectAllSignal by rememberSaveable { mutableIntStateOf(0) }
         var duplicateSignal by remember { mutableIntStateOf(0) }
@@ -299,6 +302,20 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         }
         val snackbar = remember { SnackbarHostState() }
         var healthOpen by rememberSaveable { mutableStateOf(false) }
+        groupSelection?.let { ids ->
+            val alarms by vm.alarms.collectAsStateWithLifecycle()
+            com.wakr.app.ui.sheets.AlarmGroupsDialog(alarms, ids, settings.alarms.cards24Hour,
+                onClose = { groupSelection = null }) { edit ->
+                groupSelection = null
+                guardAlarmChanges(edit.changes.keys) {
+                    vm.applyGroup(edit) { success ->
+                        if (success) clearSelectionSignal++
+                        scope.launch { snackbar.showSnackbar(if (success) "Alarm groups updated"
+                            else "Alarms changed or still active. Check the group and try again.") }
+                    }
+                }
+            }
+        }
         if (healthOpen) {
             val alarms by vm.alarms.collectAsStateWithLifecycle()
             com.wakr.app.ui.screens.AlarmHealthSheet(
@@ -397,6 +414,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                     worldPresentation.deletionSelection.value = cities.mapTo(mutableSetOf()) { it.id }
                                 } else selectAllSignal++
                             },
+                            onGroup = if (activeTab == Tab.ALARMS) ({ groupSelection = alarmSelection }) else null,
                             onDuplicate = if (activeTab == Tab.ALARMS) ({ duplicateSignal++ }) else null,
                             deleteDescription = if (activeTab == Tab.WORLD) "Delete selected locations" else "Delete selected alarms",
                         )
@@ -410,6 +428,9 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         },
                         expandedHeight = 68.dp,
                         actions = {
+                            if (activeTab == Tab.ALARMS) IconButton(onClick = { groupSelection = emptySet() }) {
+                                Icon(Icons.Outlined.Folder, "Alarm groups")
+                            }
                             AlarmLayoutPill(
                                 visible = activeTab == Tab.ALARMS,
                                 layout = settings.alarms.layout,
@@ -522,7 +543,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                         }
                                     },
                                     onDeleteAlarms = { ids -> guardAlarmChanges(ids) { vm.deleteAlarms(ids) } },
-                                    onSelectionCountChange = { alarmSelectionCount = it },
+                                    onSelectionChange = { alarmSelection = it },
                                     clearSelectionSignal = clearSelectionSignal, deleteClickSignal = deleteClickSignal,
                                     editingAlarm = editing, widePane = single,
                                     watchAlarmVolume = activeTab == Tab.ALARMS,

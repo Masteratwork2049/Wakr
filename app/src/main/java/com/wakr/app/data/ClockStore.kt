@@ -10,6 +10,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.wakr.app.core.Alarm
+import com.wakr.app.core.AlarmGroup
+import com.wakr.app.core.GroupSchedule
+import java.time.LocalDate
 import com.wakr.app.core.AlarmMission
 import com.wakr.app.core.RoutineProfile
 import com.wakr.app.core.ScanTarget
@@ -353,6 +356,19 @@ private inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
 
 /* ── JSON ───────────────────────────────────────────────────────────────────────────────────── */
 
+private fun AlarmGroup.toGroupJson() = JSONObject().put("name", name).put("paused", paused).also { obj ->
+    schedule?.let {
+        obj.put("from", it.start.toEpochDay()).put("to", it.end.toEpochDay()).put("minutes", it.minutes)
+    }
+}
+
+private fun JSONObject.readAlarmGroup(): AlarmGroup {
+    val rule = if (!has("from")) null else runCatching {
+        GroupSchedule(LocalDate.ofEpochDay(getLong("from")), LocalDate.ofEpochDay(getLong("to")), getInt("minutes"))
+    }.getOrNull()
+    return AlarmGroup(optString("name", ""), optBoolean("paused"), rule)
+}
+
 internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
     list.forEach { a ->
         put(
@@ -361,6 +377,7 @@ internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
                 .put("wake", a.wake.toJson())
                 .put("missions", jsonArray(a.missions, AlarmMission::toJson))
                 .put("createdAt", a.createdAt)
+                .put("alarmGroup", a.group?.toGroupJson())
                 .put("groupPaused", a.pausedByGroup).put("ringingAt", a.ringingAt).put("missedRetries", a.missedRetries)
                 .put("snoozeCount", a.snoozeCount)
                 .put("missionIndex", a.missionIndex)
@@ -395,11 +412,12 @@ internal fun parseAlarms(s: String): List<Alarm> = runCatching {
             wake = o.optJSONObject("wake")?.toWakeOptions() ?: WakeOptions(maxSnoozes = null),
             missions = o.optJSONArray("missions")?.records(JSONObject::toMission).orEmpty(),
             createdAt = o.longOrNull("createdAt"),
+            group = o.optJSONObject("alarmGroup")?.readAlarmGroup(),
             pausedByGroup = o.optBoolean("groupPaused"), ringingAt = o.longOrNull("ringingAt"),
             backupFor = o.longOrNull("backupFor"),
             occurrenceCount = o.optLong("occurrenceCount", 0L).coerceAtLeast(0L),
             onceDay = o.longOrNull("onceDay"),
-            onceMinute = o.optInt("onceMinute", -1).takeIf { it in 0..1439 },
+            onceMinute = o.optInt("onceMinute", Int.MIN_VALUE).takeIf { it in -1440..2879 },
             missedRetries = o.optInt("missedRetries"),
             snoozeCount = o.optInt("snoozeCount"), missionIndex = o.optInt("missionIndex"),
             rebootCount = o.optInt("rebootCount"), firstRingAt = o.longOrNull("firstRingAt"),

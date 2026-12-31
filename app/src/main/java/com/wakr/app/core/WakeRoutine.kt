@@ -46,6 +46,8 @@ internal fun Alarm.changeOnce(expected: Long, wall: LocalTime, now: ZonedDateTim
     val day = current.withZoneSameInstant(zone).toLocalDate()
     val replacement = day.atTime(wall.withSecond(0).withNano(0)).atZone(zone)
     if (!replacement.isAfter(now) || replacement.toLocalTime() != wall || replacement.toLocalDate() != day) return null
-    val changed = copy(onceDay = day.toEpochDay(), onceMinute = wall.hour * 60 + wall.minute)
+    val original = occurrenceDay(current).toEpochDay()
+    val changed = copy(onceDay = original,
+        onceMinute = (day.toEpochDay() - original).toInt() * 1440 + wall.hour * 60 + wall.minute)
     return changed.takeIf { it.nextFire(now)?.toInstant() == replacement.toInstant() }
 }

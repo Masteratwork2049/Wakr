@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.wakr.app.R
 import com.wakr.app.core.Alarm
+import com.wakr.app.core.occurrenceDay
 import com.wakr.app.core.isPreRingProtected
 import com.wakr.app.data.ClockStore
 import java.time.Instant
@@ -78,7 +79,7 @@ internal object UpcomingAlarm {
             val updated = store.updateAlarms { list -> list.map { alarm ->
                 if (alarm.id != id || alarm.isPreRingProtected() || !matches(alarm,at) || at <= System.currentTimeMillis()) alarm
                 else if (alarm.isOneShot) alarm.copy(backupFor=null,enabled=false,snoozedUntilMillis=null,skippedOccurrenceMillis=at)
-                else alarm.copy(backupFor=null,skippedOccurrenceMillis=at,skippedOccurrenceDate=Instant.ofEpochMilli(at).atZone(alarm.scheduleZone(ZoneId.systemDefault())).toLocalDate(),snoozedUntilMillis=null)
+                else alarm.copy(backupFor=null,skippedOccurrenceMillis=at,skippedOccurrenceDate=alarm.occurrenceDay(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())),snoozedUntilMillis=null)
             } }
             hide(context,id)
             updated.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(context,it) }

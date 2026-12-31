@@ -77,8 +77,8 @@ internal fun NextAlarmPill(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("$day · In " + humanUntil(now, due.at), style = MaterialTheme.typography.titleSmall)
-                            val info = listOfNotNull(
-                                if (a.snoozedUntilMillis != null) "Snoozed" else if (a.onceDay == local.toLocalDate().toEpochDay()) "Changed once" else null,
+                            val info = listOfNotNull(a.group?.name,
+                                if (a.snoozedUntilMillis != null) "Snoozed" else if (a.onceDay == a.occurrenceDay(local).toEpochDay()) "Changed once" else null,
                                 when (count) { 0 -> null; 1 -> "1 mission"; else -> "$count missions" },
                                 if (a.isPreRingProtected(now)) "Protected now" else if (a.wake.unlockMissions.isNotEmpty()) "Pre-ring protection" else null,
                                 a.wake.backupMinutes.takeIf { it > 0 }?.let { "Backup +$it min" },
@@ -121,13 +121,13 @@ internal fun NextAlarmPill(
                         else -> "No lock"
                     }
                     val snoozing = a.snoozedUntilMillis != null
-                    val changed = a.onceDay == local.toLocalDate().toEpochDay()
+                    val changed = a.onceDay == a.occurrenceDay(local).toEpochDay()
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         HorizontalDivider()
                         if (!adaptive) Text(a.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (!adaptive) Text(listOfNotNull(if (snoozing) "Snoozed" else if (changed) "Changed once" else null,
+                        if (!adaptive) Text(listOfNotNull(a.group?.name, if (snoozing) "Snoozed" else if (changed) "Changed once" else null,
                             if (missions == 1) "1 mission" else "$missions missions", lock).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

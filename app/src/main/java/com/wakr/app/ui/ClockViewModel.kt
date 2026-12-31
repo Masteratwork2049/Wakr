@@ -17,6 +17,8 @@ import com.wakr.app.alarm.AlarmScheduler
 import com.wakr.app.alarm.Notifications
 import com.wakr.app.alarm.TimerRuntime
 import com.wakr.app.core.Alarm
+import com.wakr.app.core.GroupEdit
+import com.wakr.app.core.occurrenceDay
 import com.wakr.app.core.changeOnce
 import com.wakr.app.core.RoutineProfile
 import com.wakr.app.core.ClockTimer
@@ -169,6 +171,19 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     private fun canChange(alarm: Alarm): Boolean =
         !(alarm.ringingAt != null && alarm.missionsRemaining) && !needsPreRingChallenge(alarm)
 
+    internal fun applyGroup(edit: GroupEdit, result: (Boolean) -> Unit) = viewModelScope.launch {
+        var applied = false
+        val updated = store.updateAlarms { current ->
+            val revised = edit.applyTo(current, ::canChange)
+            applied = revised != null
+            revised ?: current
+        }
+        if (applied) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            updated.filter { it.id in edit.changes }.forEach { AlarmScheduler.schedule(ctx, it) }
+        }
+        result(applied)
+    }
+
     fun pauseOrResumeAll() = viewModelScope.launch {
         val updated = store.updateAlarms { alarms ->
             val visible = alarms.filterNot { it.isWakeCheckRetry }
@@ -201,7 +216,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
             if (next == null || (expected != null && next.toInstant().toEpochMilli() != expected)) alarm
             else alarm.copy(enabled = !alarm.isOneShot, backupFor = null, snoozedUntilMillis = null,
                 skippedOccurrenceMillis = next.toInstant().toEpochMilli(),
-                skippedOccurrenceDate = next.withZoneSameInstant(alarm.scheduleZone(now.zone)).toLocalDate())
+                skippedOccurrenceDate = alarm.occurrenceDay(next))
         } }
         updated.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(ctx, it) }
     }
@@ -225,7 +240,9 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         store.updateAlarms { current ->
             val existing = current.firstOrNull { it.id == id }
             if (existing != null && !canChange(existing)) return@updateAlarms current
-            val alarm = saved.preservingDismissal(existing)
+            val alarm = saved.copy(group = if (existing != null) existing.group else
+                saved.group?.let { group -> current.firstOrNull { it.group?.name == group.name }?.group })
+                .preservingDismissal(existing)
             applied = alarm
             (if (existing == null) current + alarm else current.map { if (it.id == id) alarm else it })
                 .sortedWith(compareBy({ it.time.hour }, { it.time.minute }))
