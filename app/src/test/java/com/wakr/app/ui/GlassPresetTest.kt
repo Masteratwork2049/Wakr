@@ -41,6 +41,14 @@ class GlassPresetTest {
         }
     }
 
+    @Test fun draggingSwitchUsesPhysicalDirectionAndClampsAtBothEnds() {
+        assertEquals(0f, switchProgress(0f, -50f, 20f), 0f)
+        assertEquals(.75f, switchProgress(0f, 15f, 20f), 0f)
+        assertEquals(.25f, switchProgress(1f, -15f, 20f), 0f)
+        assertEquals(1f, switchProgress(1f, 50f, 20f), 0f)
+        assertEquals(.3f, switchProgress(.3f, 0f, 20f), 0f)
+    }
+
     @Test fun dockSlideResolvesPhysicalPositionInBothDirections() {
         for (i in 0..4) {
             val centre = (i + .5f) / 5f

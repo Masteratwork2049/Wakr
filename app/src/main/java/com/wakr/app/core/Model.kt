@@ -40,7 +40,7 @@ data class Alarm(
     val missions: List<AlarmMission> = emptyList(),
     /** Vanilla alarms predate this field and have no known creation time. */
     val createdAt: Long? = null,
-    val pausedByGroup: Boolean = false,
+    val pausedGlobally: Boolean = false,
     val ringingAt: Long? = null,
     val missedRetries: Int = 0,
     val snoozeCount: Int = 0,
@@ -59,13 +59,12 @@ data class Alarm(
     val occurrenceCount: Long = 0,
     /** Original occurrence owning a pending backup, even across snoozes or direct boot. */
     val backupFor: Long? = null,
-    val group: AlarmGroup? = null,
 ) {
     val isOneShot: Boolean get() = days.isEmpty()
 
     /** The next instant this alarm would sound, or null when it is off. */
     fun nextFire(now: ZonedDateTime): ZonedDateTime? {
-        if (!enabled || pausedByGroup || group?.paused == true) return null
+        if (!enabled || pausedGlobally) return null
         val zone = scheduleZone(now.zone)
         val local = now.withZoneSameInstant(zone)
         val today = local.toLocalDate()

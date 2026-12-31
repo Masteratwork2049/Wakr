@@ -40,6 +40,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.wakr.app.core.WorldCity
+import com.wakr.app.core.previewInstant
 import com.wakr.app.ui.rememberSystem24HourFormat
 import com.wakr.app.ui.MechanicalText
 import com.wakr.app.ui.WorldClockDigitalReadout
@@ -68,56 +69,69 @@ internal fun clockAngles(millis: Long, zone: ZoneId): Pair<Float, Float> {
         (t.minute * 6f + seconds / 10f)
 }
 
+@Composable
+internal fun worldClockDescription(city: WorldCity, now: Long): String {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val format = remember(locale) { DateTimeFormatter.ofPattern("zzzz · EEE, d MMM", locale) }
+    return remember(city.zone, now / 60_000L, format) { city.timeAt(now).format(format) }
+}
+
 /** Reserve real scaled line heights; keep the original 100dp at normal settings. */
 @Composable
 internal fun worldClockDetailsHeight(city: WorldCity, now: Long, width: Dp): Dp {
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val description = city.timeAt(now).format(DateTimeFormatter.ofPattern("zzzz · EEE, d MMM", locale))
-    val subtitle = measurer.measure(description, MaterialTheme.typography.bodySmall, maxLines = 2,
-        constraints = Constraints(maxWidth = with(density) { width.roundToPx().coerceAtLeast(1) }))
+    val description = worldClockDescription(city, now)
+    val style = MaterialTheme.typography.bodySmall
+    val subtitle = remember(description, style, width, density, measurer) {
+        measurer.measure(description, style, maxLines = 2,
+            constraints = Constraints(maxWidth = with(density) { width.roundToPx().coerceAtLeast(1) }))
+    }
     return maxOf(100.dp, with(density) { WorldClockType.city(24.sp).lineHeight.toDp() + subtitle.size.height.toDp() } + 56.dp)
 }
 
 @Composable
-internal fun WorldClockHeader(city: WorldCity, now: Long, dialSize: Dp, collapse: Float, detailsHeight: Dp = 100.dp) {
+internal fun WorldClockHeader(city: WorldCity, now: Long, dialSize: Dp, collapse: Float, detailsHeight: Dp = 100.dp, previewSteps: Int = 0) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val local = city.timeAt(now)
     val use24h = world24Hour()
     val showSeconds = LocalWorldOptions.current.showSeconds
     val primary = MaterialTheme.colorScheme.primary
     val foreground = MaterialTheme.colorScheme.onSurface
-    val description = local.format(DateTimeFormatter.ofPattern("zzzz · EEE, d MMM", locale))
+    val description = worldClockDescription(city, now)
+    val preview = LocalWorldClockPresentation.current.expanded
     val visibility = worldClockHeaderVisibility(collapse)
     val digitalAlpha = visibility.digital
     Box(Modifier.fillMaxWidth().height(detailsHeight + dialSize * (1f - collapse))) {
-        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = visibility.analogue }
-                .then(if (visibility.analogue <= 0f) Modifier.clearAndSetSemantics {} else Modifier),
+        if (visibility.analogue > 0f) Column(Modifier.fillMaxWidth().graphicsLayer { alpha = visibility.analogue },
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                AnalogueWorldClock(city.zone, now, Modifier.size(dialSize * (1f - collapse)), active = visibility.analogue > 0f)
+                AnalogueWorldClock(city.zone, now, Modifier.size(dialSize * (1f - collapse)), active = true, previewSteps = previewSteps)
                 MechanicalText(city.city, style = WorldClockType.city(24.sp), color = foreground,
                     modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                    selectionKey = city.id, active = visibility.analogue > 0f, progressiveBlur = true)
+                    selectionKey = city.id, active = true, progressiveBlur = true)
 
         }
-        Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = 8.dp + dialSize * .5f * (1f - collapse))
+        if (digitalAlpha > 0f) Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = 8.dp + dialSize * .5f * (1f - collapse))
             .graphicsLayer { alpha = digitalAlpha }
             .then(if (digitalAlpha < .5f) Modifier.clearAndSetSemantics {} else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
-            BoxWithConstraints {
-                val size = minOf(52f, maxWidth.value / if (use24h) 5.2f else 6.6f).sp
-                val hours = local.format(DateTimeFormatter.ofPattern(if (use24h) "HH" else "hh"))
-                val remainder = local.format(DateTimeFormatter.ofPattern(if (showSeconds) ":mm:ss" else ":mm"))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    WorldClockDigitalReadout(hours + remainder, city.zone.id,
-                        foreground, primary, modifier = Modifier.weight(1f))
-                    if (!use24h) Text(local.format(DateTimeFormatter.ofPattern("a", locale)),
-                        style = WorldClockType.secondary(14.sp), color = foreground)
-                }
-
+            val format = remember(use24h, showSeconds, locale) {
+                DateTimeFormatter.ofPattern((if (use24h) "HH:mm" else "hh:mm") +
+                    if (showSeconds) ":ss" else "", locale)
+            }
+            val digits = local.format(format)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (preview) Text(digits, Modifier.weight(1f), color = foreground,
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold, maxLines = 1)
+                else WorldClockDigitalReadout(digits, city.zone.id, foreground, primary, modifier = Modifier.weight(1f))
+                if (!use24h) Text(local.format(remember(locale) { DateTimeFormatter.ofPattern("a", locale) }),
+                    style = WorldClockType.secondary(14.sp), color = foreground)
             }
         }
-        WorldClockSubtitle(description, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
+        if (preview) Text(description, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom = 14.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, maxLines = 2)
+        else WorldClockSubtitle(description, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
     }
 }
 
@@ -137,7 +151,7 @@ internal fun WorldClockSubtitle(description: String, modifier: Modifier = Modifi
 }
 
 @Composable
-internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, active: Boolean) {
+internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, active: Boolean, previewSteps: Int = 0) {
     var motion by LocalClockHandMotion.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -153,8 +167,10 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
             }
         }
     }
-    LaunchedEffect(zone) {
-        if (motion.zone != zone) {
+    // The wide alarm page can be composed next to World Clock. Only the visible page
+    // may retarget shared hand motion. Scrubbing takes precedence over a settling spring.
+    LaunchedEffect(zone, visible) {
+        if (visible && motion.zone != zone) {
             val scale = android.provider.Settings.Global.getFloat(
                 context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
             // Sample the exact last displayed positions and publish the new target/corrections
@@ -172,7 +188,9 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
     val measurer = rememberTextMeasurer()
     val numeralStyle = MaterialTheme.typography.titleMedium.copy(color = ink, fontWeight = FontWeight.Medium)
     val labels = remember(measurer, numeralStyle) { (1..12).map { measurer.measure(it.toString(), numeralStyle) } }
-    val semanticTime = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("h:mm:ss a"))
+    val semanticTime = remember(now, zone) {
+        Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("h:mm a"))
+    }
     val glassFace = com.wakr.app.ui.LocalGlass.current.applies(com.wakr.app.data.GlassPart.FACE)
     Box(modifier.clockLighting(accent, dark).liquid(com.wakr.app.data.GlassPart.FACE, base = face).semantics { contentDescription = "Analogue clock, $semanticTime" }) {
         // Keep the dial in its own display list. Only the hands observe the frame clock.
@@ -211,14 +229,14 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
                 val a = (degrees - 90f) * PI.toFloat() / 180f
                 return center + Offset(cos(a), sin(a)) * radius
             }
-            val instant = frameTime.longValue
-            val angles = motion.anglesAt(instant)
+            val instant = previewInstant(frameTime.longValue, previewSteps)
+            val angles = if (previewSteps == 0 && motion.zone == zone) motion.anglesAt(instant)
+                else clockAngles(instant, zone)
             drawLine(ink, point(angles.first + 180f, r * .08f),
                 point(angles.first, r * .47f), 6.dp.toPx(), StrokeCap.Round)
             drawLine(ink, point(angles.second + 180f, r * .09f),
                 point(angles.second, r * .68f), 4.dp.toPx(), StrokeCap.Round)
-            val t = Instant.ofEpochMilli(instant).atZone(zone)
-            val secondAngle = (t.second + t.nano / 1_000_000_000f) * 6f
+            val secondAngle = (instant % 60_000L) * .006f
             val end = point(secondAngle, r * .84f)
             val start = point(secondAngle + 180f, r * .14f)
             drawLine(accent.copy(alpha = .045f), start, end, 9.dp.toPx(), StrokeCap.Round)

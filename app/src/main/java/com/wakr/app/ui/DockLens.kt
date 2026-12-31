@@ -2,7 +2,6 @@ package com.wakr.app.ui
 
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -43,29 +43,34 @@ internal fun dockTarget(fraction: Float, count: Int, rtl: Boolean): Int {
  * TalkBack use the original selectable items. A slide commits once, on release. */
 @Composable
 internal fun MagnifyingDock(
-    modifier: Modifier, tabs: List<Tab>, select: (Tab) -> Unit,
-    content: @Composable BoxScope.() -> Unit,
+    modifier: Modifier, tabs: List<Tab>, edge: Dp, select: (Tab) -> Unit,
+    content: @Composable BoxScope.(State<Float>) -> Unit,
 ) {
     val enabled = fullGlass(GlassPart.DOCK) && LocalWakrMotion.current != WakrMotion.REDUCED
     if (!enabled) {
-        Box(modifier, contentAlignment = Alignment.Center, content = content)
+        Box(modifier, contentAlignment = Alignment.Center) { content(remember { mutableFloatStateOf(0f) }) }
         return
     }
     val recorded = rememberLayerBackdrop()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val commit by rememberUpdatedState(select)
     var touching by remember { mutableStateOf(false) }
-    var fraction by remember { mutableFloatStateOf(.5f) }
+    var centerX by remember { mutableFloatStateOf(0f) }
     val progress = animateFloatAsState(if (touching) 1f else 0f,
-        if (touching) tween(125) else spring(dampingRatio = .88f, stiffness = 560f),
+        if (touching) tween(120) else tween(175),
         label = "Dock magnifier")
-    val visible by remember { derivedStateOf { touching || progress.value > .002f } }
-    Box(modifier.pointerInput(rtl, tabs) {
+    Box(modifier.pointerInput(rtl, tabs, edge) {
         awaitEachGesture {
             val down = awaitFirstDown(false, PointerEventPass.Initial)
             val width = size.width.toFloat().coerceAtLeast(1f)
             val slop = viewConfiguration.touchSlop
-            fraction = (down.position.x / width).coerceIn(0f, 1f)
+            val pad = edge.toPx()
+            val span = (width - pad * 2).coerceAtLeast(1f)
+            val step = span / tabs.size
+            val index = dockTarget((down.position.x - pad) / span, tabs.size, false)
+            val start = pad + (index + .5f) * step
+            val limit = (span - step) / 2f
+            centerX = start - width / 2f
             touching = true
             var sliding = false
             try {
@@ -76,9 +81,15 @@ internal fun MagnifyingDock(
                     if (abs(p.position.x - down.position.x) > slop) sliding = true
                     if (sliding) p.consume()
                     if (p.position.y !in -slop..(size.height + slop)) break
-                    fraction = (p.position.x / width).coerceIn(0f, 1f)
+                    if (sliding) {
+                        val dx = p.position.x - down.position.x
+                        centerX = (start - width / 2f + dx).coerceIn(-limit, limit)
+                    }
                     if (!p.pressed) {
-                        if (sliding) commit(tabs[dockTarget(fraction, tabs.size, rtl)])
+                        if (sliding) {
+                            val fraction = .5f + centerX / span
+                            commit(tabs[dockTarget(fraction, tabs.size, rtl)])
+                        }
                         break
                     }
                 }
@@ -86,35 +97,31 @@ internal fun MagnifyingDock(
         }
     }, contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().layerBackdrop(recorded).graphicsLayer { },
-            contentAlignment = Alignment.Center, content = content)
-        if (visible) {
-            val rim = remember { Highlight(width = .8.dp, alpha = .85f) }
-            Box(Modifier.size(68.dp, 62.dp).offset {
-                val half = 25.dp.toPx()
-                val width = recorded.graphicsLayer.size.width.toFloat().coerceAtLeast(2f * half)
-                val x = (fraction * width).coerceIn(half, width - half) - width / 2f
-                IntOffset((if (rtl) -x else x).roundToInt(), 0)
-            }.graphicsLayer {
-                val lift = progress.value.coerceIn(0f, 1f)
-                alpha = lift
-                scaleX = .80f + .31f * lift
-                scaleY = .80f + .36f * lift
-                translationY = -2.dp.toPx() * lift
-                shape = CircleShape
-                shadowElevation = 7.dp.toPx() * lift
-            }.drawBackdrop(
-                backdrop = recorded,
-                shape = { CircleShape },
-                effects = {
-                    if (Build.VERSION.SDK_INT >= 33) lens(10.dp.toPx(), 14.dp.toPx(),
-                        depthEffect = true, chromaticAberration = true)
-                },
-                highlight = { rim }, shadow = null,
-                onDrawBackdrop = { sample ->
-                    val zoom = 1f + .23f * progress.value.coerceIn(0f, 1f)
-                    withTransform({ scale(zoom, zoom) }, sample)
-                },
-            ))
-        }
+            contentAlignment = Alignment.Center) { content(progress) }
+        // Keep the layer allocated across gestures. At zero alpha it has no visible draw.
+        val rim = remember { Highlight(width = .8.dp, alpha = .85f) }
+        Box(Modifier.size(64.dp).offset {
+            IntOffset((if (rtl) -centerX else centerX).roundToInt(), 0)
+        }.graphicsLayer {
+            val lift = progress.value.coerceIn(0f, 1f)
+            alpha = lift
+            scaleX = .8f + .32f * lift
+            scaleY = scaleX
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+            shape = CircleShape
+            shadowElevation = 7.dp.toPx() * lift
+        }.drawBackdrop(
+            backdrop = recorded,
+            shape = { CircleShape },
+            effects = {
+                if (Build.VERSION.SDK_INT >= 33) lens(10.dp.toPx(), 14.dp.toPx(),
+                    depthEffect = true, chromaticAberration = true)
+            },
+            highlight = { rim }, shadow = null,
+            onDrawBackdrop = { sample ->
+                val zoom = 1f + .23f * progress.value.coerceIn(0f, 1f)
+                withTransform({ scale(zoom, zoom) }, sample)
+            },
+        ))
     }
 }

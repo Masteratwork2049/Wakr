@@ -47,7 +47,7 @@ class WakeFeaturesTest {
     }
 
     @Test fun overviewChoosesActualNextAlarmAndHandlesEmptyAndSnooze() {
-        val exclude = listOf(daily.copy(enabled = false), daily.copy(pausedByGroup = true),
+        val exclude = listOf(daily.copy(enabled = false), daily.copy(pausedGlobally = true),
             daily.copy(isWakeCheckRetry = true), daily.copy(ringingAt = due))
         assertNull(nextOverview(exclude, now))
         val plain = Alarm(9, LocalTime.of(6, 55))

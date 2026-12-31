@@ -433,7 +433,7 @@ internal fun AlarmOptionSwitchRow(
     AlarmOptionLayout(title, icon,
         Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
     ) {
-        WakrSwitch(checked = checked, onCheckedChange = null)
+        WakrSwitch(checked, onChange, rowHandlesTap = true)
     }
 }
 

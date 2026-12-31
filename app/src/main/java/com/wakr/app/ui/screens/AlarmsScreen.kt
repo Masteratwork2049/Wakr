@@ -90,7 +90,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.Check
@@ -751,8 +750,8 @@ private fun AlarmTile(
 ) {
     val view = LocalView.current
     val windowExpanded = LocalAppWindowSizeInfo.current.isExpanded
-    val switchedOn = alarm.enabled && !alarm.pausedByGroup
-    val armed = switchedOn && alarm.group?.paused != true
+    val switchedOn = alarm.enabled && !alarm.pausedGlobally
+    val armed = switchedOn
     val colors = MaterialTheme.colorScheme
     val motion = LocalWakrMotion.current
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -991,7 +990,6 @@ fun SelectionToolbar(
     deleteDescription: String = "Delete selected alarms",
     onSelectAll: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
-    onGroup: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -1028,9 +1026,6 @@ fun SelectionToolbar(
             SelectAllIcon(actionColor)
         }
 
-        if (onGroup != null) WakrIconButton(onClick = onGroup) {
-            Icon(Icons.Outlined.Folder, contentDescription = "Add to group", tint = actionColor)
-        }
         if (onDuplicate != null) WakrIconButton(onClick = onDuplicate) {
             Icon(Icons.Outlined.ContentCopy, contentDescription = "Duplicate selected alarms", tint = actionColor)
         }

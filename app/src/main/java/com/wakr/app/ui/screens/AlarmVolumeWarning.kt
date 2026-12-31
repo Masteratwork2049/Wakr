@@ -34,6 +34,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private const val ALARM_STREAM = AudioManager.STREAM_ALARM
@@ -45,24 +47,33 @@ internal class AlarmVolumeWarningState(private val audio: AudioManager) {
     var fixFailed by mutableStateOf(false)
         private set
 
-    init {
-        refresh()
-    }
+    private var revision = 0
 
-    fun refresh() {
+    // Reading AudioManager can make several blocking binder calls per sample.
+    private fun readLow(): Boolean {
         val lowestAudible = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             audio.getStreamMinVolume(ALARM_STREAM).coerceAtLeast(1)
         } else {
             1
         }
-        isLow = audio.getStreamMaxVolume(ALARM_STREAM) > 0 &&
+        return audio.getStreamMaxVolume(ALARM_STREAM) > 0 &&
             (audio.isStreamMute(ALARM_STREAM) || audio.getStreamVolume(ALARM_STREAM) <= lowestAudible)
-        if (!isLow) fixFailed = false
+    }
+
+    suspend fun refresh() {
+        val requested = revision
+        val low = withContext(Dispatchers.IO) { readLow() }
+        // A manual fix may have superseded an in-flight read.
+        if (requested == revision) {
+            isLow = low
+            if (!low) fixFailed = false
+        }
     }
 
     fun fix() {
-        // Read again in case the user adjusted the alarm slider since the last refresh.
-        refresh()
+        revision++
+        isLow = readLow()
+        fixFailed = false
         if (!isLow) return
         try {
             val maxVolume = audio.getStreamMaxVolume(ALARM_STREAM)
@@ -74,7 +85,7 @@ internal class AlarmVolumeWarningState(private val audio: AudioManager) {
         } catch (_: SecurityException) {
             // Android can reject stream changes under restricted audio policies.
         }
-        refresh()
+        isLow = readLow()
         fixFailed = isLow
     }
 }

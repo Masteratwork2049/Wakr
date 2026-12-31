@@ -6,7 +6,7 @@ import java.time.ZoneId
 internal data class BackupTicket(val original: Long, val due: Long)
 
 private fun Alarm.ticket(original: Long): BackupTicket? {
-    if (isWakeCheckRetry || pausedByGroup || group?.paused == true || wake.backupMinutes !in 1..120 || original <= 0) return null
+    if (isWakeCheckRetry || pausedGlobally || wake.backupMinutes !in 1..120 || original <= 0) return null
     return BackupTicket(original, original + wake.backupMinutes * 60_000L)
 }
 
@@ -20,7 +20,7 @@ internal fun Alarm.scheduledAt(at: Long, zone: ZoneId = ZoneId.systemDefault()):
  * Only a previously armed occurrence still matching the stored rule may survive a restart. */
 internal fun Alarm.planBackup(next: Long?, armed: Long?, now: Long, zone: ZoneId): BackupTicket? {
     pendingBackup?.takeIf { it.due >= now - BACKUP_GRACE }?.let { return it }
-    if (!enabled || pausedByGroup || ringingAt != null || snoozedUntilMillis != null) return null
+    if (!enabled || pausedGlobally || ringingAt != null || snoozedUntilMillis != null) return null
     if (armed != null && armed <= now) {
         ticket(armed)?.takeIf { it.due > now && scheduledAt(armed, zone) }?.let { return it }
     }

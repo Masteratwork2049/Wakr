@@ -87,7 +87,7 @@ class PhaseTwoATest {
         assertNull(ringing.finishEmergencyOccurrence(one.id, at)!!.accept())
         assertNull(daily.beginRing(at, zone).finishUserOccurrence(one.id, at, null)!!.accept())
         assertNull(daily.copy(skippedOccurrenceMillis = at).accept())
-        assertNull(daily.copy(pausedByGroup = true).accept())
+        assertNull(daily.copy(pausedGlobally = true).accept())
         assertNull(one.copy(enabled = false).accept())
         assertNull(one.copy(isWakeCheckRetry = true).accept())
         assertNull(one.copy(time = LocalTime.NOON).accept())

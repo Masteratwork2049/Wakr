@@ -87,44 +87,6 @@ internal fun Modifier.liquid(
     }
 }
 
-// Preserve Material's click/focus semantics and minimum target, including row-owned switches.
-@Composable
-internal fun WakrSwitch(
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    colors: SwitchColors = SwitchDefaults.colors(),
-) {
-    if (enabled && fullGlass(GlassPart.CONTROLS)) {
-        LiquidSwitch(checked, onCheckedChange, modifier)
-        return
-    }
-    if (!enabled || !LocalGlass.current.applies(GlassPart.CONTROLS)) {
-        Switch(checked, onCheckedChange, modifier = modifier, enabled = enabled, colors = colors)
-        return
-    }
-    val scheme = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val down by interaction.collectIsPressedAsState()
-    val shift = animateFloatAsState(if (down) 1.12f else 1f, tween(LocalWakrMotion.current.duration(130)), label = "Glass switch")
-    val track = if (checked) scheme.primary else scheme.surfaceContainerHighest
-    val thumb = if (checked) scheme.onPrimary else scheme.onSurface
-    Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
-    Box(Modifier.size(52.dp, 32.dp).liquid(GlassPart.CONTROLS, base = track, bright = checked))
-    Switch(checked, onCheckedChange, enabled = enabled, interactionSource = interaction,
-        colors = SwitchDefaults.colors(
-            checkedTrackColor = Color.Transparent, uncheckedTrackColor = Color.Transparent,
-            checkedBorderColor = Color.Transparent, uncheckedBorderColor = Color.Transparent,
-            checkedThumbColor = Color.Transparent, uncheckedThumbColor = Color.Transparent),
-        thumbContent = {
-            Box(Modifier.size(22.dp).graphicsLayer { scaleX = shift.value; scaleY = shift.value }
-                .liquid(GlassPart.CONTROLS, base = thumb, bright = true))
-        },
-    )
-    }
-}
-
 @Composable
 internal fun WakrSlider(
     value: Float, onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit,
@@ -152,7 +114,6 @@ internal fun WakrSlider(
             Box(Modifier.size(36.dp, 26.dp).graphicsLayer {
                 scaleX = 1f + .17f * lift.value
                 scaleY = 1f + .11f * lift.value
-                translationY = -2.dp.toPx() * lift.value
             }.liquid(GlassPart.CONTROLS, base = MaterialTheme.colorScheme.primary, bright = true))
         })
 }

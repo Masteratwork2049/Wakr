@@ -4,6 +4,9 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.wakr.app.core.previewInstant
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -46,8 +49,12 @@ internal fun WideClockPages(
 ) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val seconds = LocalWorldOptions.current.showSeconds
-    val now by rememberWallTicker(if (seconds && !worldSelected) 1000L else 60_000L)
-    val local = prettify(ZoneId.systemDefault().id).copy(region = "Local Time")
+    val comparison = LocalWorldClockPresentation.current
+    val steps = if (worldSelected) comparison.steps else 0
+    val live by rememberWallTicker(if (seconds && !worldSelected) 1000L else 60_000L)
+    val now = previewInstant(live, steps)
+    val home = ZoneId.systemDefault()
+    val local = remember(home) { prettify(home.id).copy(region = "Local Time") }
     val selected = cities.firstOrNull { it.id == selectedCityId } ?: local
     val clockCity = if (worldSelected) selected else local
     val motion = remember { Animatable(if (worldSelected) 1f else 0f) }
@@ -65,8 +72,9 @@ internal fun WideClockPages(
         val pane = (maxWidth - 24.dp) / 2
         val cityFadeBounds = remember(pane) { cityLightLayerOutsets((pane - 26.dp) / 2) }
         val alarmFadeBounds = remember { LayerOutsets(32.dp) }
-        val dial = minOf(pane - 24.dp, maxHeight - 148.dp, 320.dp).coerceAtLeast(100.dp)
-        val top = ((maxHeight - dial - 124.dp) / 2).coerceAtLeast(8.dp)
+        val extra = if (!worldSelected) 0.dp else if (comparison.expanded) 170.dp else 66.dp
+        val dial = minOf(pane - 24.dp, maxHeight - 148.dp - extra, 320.dp).coerceAtLeast(100.dp)
+        val top = ((maxHeight - dial - 124.dp - extra) / 2).coerceAtLeast(8.dp)
         val leftClock = (pane - dial) / 2
         val rightClock = pane + 24.dp + leftClock
 
@@ -88,7 +96,7 @@ internal fun WideClockPages(
             .inactiveClockPane(!worldSelected), contentAlignment = Alignment.Center) {
             SavedLocationGrid(cities = cities, localCity = local,
                 onShowLocalTime = onShowLocalTime, selectedCityId = selectedCityId,
-                nowUtcMillis = now, onSelectCity = onSelectCity,
+                clock = rememberUpdatedState(now / 60_000L * 60_000L), onSelectCity = onSelectCity,
                 state = LocalWorldClockPresentation.current.grid,
                 entranceVisible = worldSelected, centreShortContent = true, modifier = Modifier.fillMaxSize())
         }
@@ -97,12 +105,13 @@ internal fun WideClockPages(
         AnalogueWorldClock(clockCity.zone, now, Modifier.offset {
             IntOffset(with(density) { (rightClock + (leftClock - rightClock) * motion.value).roundToPx() },
                 with(density) { top.roundToPx() })
-        }.size(dial), active = true)
+        }.size(dial), active = true, previewSteps = steps)
 
         Box(Modifier.offset {
             IntOffset(with(density) { ((pane + 24.dp) * (1f - motion.value)).roundToPx() },
                 with(density) { (top + dial + 24.dp).roundToPx() })
-        }.width(pane)) {
+        }.width(pane).heightIn(max = (maxHeight - top - dial - 24.dp).coerceAtLeast(1.dp))
+            .verticalScroll(rememberScrollState())) {
             AnimatedContent(worldSelected, transitionSpec = {
                 (fadeIn(tween(250, delayMillis = 100)) + slideInVertically(tween(250)) { it / 10 }) togetherWith
                     fadeOut(tween(160))
@@ -112,8 +121,9 @@ internal fun WideClockPages(
                     if (world) {
                         MechanicalText(selected.city, WorldClockType.city(24.sp), scheme.onSurface,
                             modifier = Modifier.fillMaxWidth(), selectionKey = selected.id, progressiveBlur = true)
-                        val description = selected.timeAt(now).format(DateTimeFormatter.ofPattern("zzzz · EEE, d MMM", locale))
+                        val description = worldClockDescription(selected, now)
                         WorldClockSubtitle(description)
+                        LookAheadCard(Modifier.padding(horizontal = 8.dp))
                     } else {
                         val localTime = local.timeAt(now)
                         val digits = localTime.format(DateTimeFormatter.ofPattern((if (use24h) "HH:mm" else "hh:mm") + if (seconds) ":ss" else ""))

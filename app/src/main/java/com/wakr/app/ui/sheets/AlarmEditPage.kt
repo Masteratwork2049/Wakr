@@ -71,7 +71,7 @@ fun AlarmEditPage(
             onCancel = { closeAfter(onDismiss) },
             onPreview = { preview = draft() },
             onSave = { duplicate ->
-                val updated = draft().let { if (duplicate) it.asDuplicate() else it.copy(enabled = true, pausedByGroup = false) }
+                val updated = draft().let { if (duplicate) it.asDuplicate() else it.copy(enabled = true, pausedGlobally = false) }
                 closeAfter { onSave(updated) }
             },
             onSkip = onSkip?.takeIf { initial.nextFire(java.time.ZonedDateTime.now()) != null }

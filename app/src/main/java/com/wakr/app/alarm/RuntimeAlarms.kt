@@ -29,7 +29,7 @@ internal object RuntimeAlarms {
         val directBootSound = alarm.ringSoundUri.availableBeforeUnlock(context)
         val configuredFallback = alarm.soundUri.availableBeforeUnlock(context)
             .takeIf { alarm.ringSoundUri == null && w.soundMode == com.wakr.app.core.AlarmSoundMode.ONE }
-        val minimal = alarm.copy(label = "", group = alarm.group?.copy(name = ""), soundUri = configuredFallback, ringSoundUri = directBootSound,
+        val minimal = alarm.copy(label = "", soundUri = configuredFallback, ringSoundUri = directBootSound,
             hasPrivateUnlockMissions = w.unlockMissions.isNotEmpty() || alarm.hasPrivateUnlockMissions,
             missions = emptyList(), privateMissionCount = maxOf(alarm.ringMissions.size, alarm.privateMissionCount), createdAt = null, wake = WakeOptions(
                 relativeTriggerMillis = w.relativeTriggerMillis, scheduledDateEpochDay = w.scheduledDateEpochDay, pausedUntilEpochDay = w.pausedUntilEpochDay,

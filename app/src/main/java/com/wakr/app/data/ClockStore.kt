@@ -10,8 +10,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.wakr.app.core.Alarm
-import com.wakr.app.core.AlarmGroup
-import com.wakr.app.core.GroupSchedule
 import java.time.LocalDate
 import com.wakr.app.core.AlarmMission
 import com.wakr.app.core.RoutineProfile
@@ -373,19 +371,6 @@ private inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
 
 /* ── JSON ───────────────────────────────────────────────────────────────────────────────────── */
 
-private fun AlarmGroup.toGroupJson() = JSONObject().put("name", name).put("paused", paused).also { obj ->
-    schedule?.let {
-        obj.put("from", it.start.toEpochDay()).put("to", it.end.toEpochDay()).put("minutes", it.minutes)
-    }
-}
-
-private fun JSONObject.readAlarmGroup(): AlarmGroup {
-    val rule = if (!has("from")) null else runCatching {
-        GroupSchedule(LocalDate.ofEpochDay(getLong("from")), LocalDate.ofEpochDay(getLong("to")), getInt("minutes"))
-    }.getOrNull()
-    return AlarmGroup(optString("name", ""), optBoolean("paused"), rule)
-}
-
 internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
     list.forEach { a ->
         put(
@@ -394,8 +379,7 @@ internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
                 .put("wake", a.wake.toJson())
                 .put("missions", jsonArray(a.missions, AlarmMission::toJson))
                 .put("createdAt", a.createdAt)
-                .put("alarmGroup", a.group?.toGroupJson())
-                .put("groupPaused", a.pausedByGroup).put("ringingAt", a.ringingAt).put("missedRetries", a.missedRetries)
+                .put("pausedGlobally", a.pausedGlobally).put("ringingAt", a.ringingAt).put("missedRetries", a.missedRetries)
                 .put("snoozeCount", a.snoozeCount)
                 .put("missionIndex", a.missionIndex)
                 .put("backupFor", a.backupFor)
@@ -424,14 +408,25 @@ internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
 internal fun parseAlarms(s: String): List<Alarm> = runCatching {
     JSONArray(s).records { o ->
         val days = o.getJSONArray("days")
+        // Retire legacy membership without re-arming muted alarms. Keep any still-active
+        // date pause as an individual pause. Shifted alarms resume their own wall time.
+        val legacy = o.optJSONObject("alarmGroup")
+        val off = legacy?.optBoolean("paused") == true
+        val wake = o.optJSONObject("wake")?.toWakeOptions() ?: WakeOptions(maxSnoozes = null)
+        val until = legacy?.takeIf { days.length() > 0 && it.optInt("minutes", 1) == 0 }?.let { rule ->
+            val zone = wake.timeZoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+            val today = LocalDate.now(zone ?: ZoneId.systemDefault()).toEpochDay()
+            val end = rule.optLong("to")
+            if (end in today..(today + 364) && rule.optLong("from", Long.MAX_VALUE) <= today) end + 1 else null
+        }
         Alarm(
             id = o.getLong("id"),
-            wake = o.optJSONObject("wake")?.toWakeOptions() ?: WakeOptions(maxSnoozes = null),
+            wake = if (until == null) wake else wake.copy(
+                pausedUntilEpochDay = maxOf(until, wake.pausedUntilEpochDay ?: until)),
             missions = o.optJSONArray("missions")?.records(JSONObject::toMission).orEmpty(),
             createdAt = o.longOrNull("createdAt"),
-            group = o.optJSONObject("alarmGroup")?.readAlarmGroup(),
-            pausedByGroup = o.optBoolean("groupPaused"), ringingAt = o.longOrNull("ringingAt"),
-            backupFor = o.longOrNull("backupFor"),
+            pausedGlobally = o.optBoolean("pausedGlobally", o.optBoolean("groupPaused")), ringingAt = o.longOrNull("ringingAt"),
+            backupFor = if (off || until != null) null else o.longOrNull("backupFor"),
             occurrenceCount = o.optLong("occurrenceCount", 0L).coerceAtLeast(0L),
             onceDay = o.longOrNull("onceDay"),
             onceMinute = o.optInt("onceMinute", Int.MIN_VALUE).takeIf { it in -1440..2879 },
@@ -445,7 +440,7 @@ internal fun parseAlarms(s: String): List<Alarm> = runCatching {
             time = LocalTime.ofSecondOfDay(o.getLong("time")),
             label = o.optString("label", ""),
             days = (0 until days.length()).map { DayOfWeek.of(days.getInt(it)) }.toSet(),
-            enabled = o.optBoolean("enabled", true),
+            enabled = !off && o.optBoolean("enabled", true),
             vibrate = o.optBoolean("vibrate", true),
             soundUri = o.optString("sound").takeIf { it.isNotEmpty() },
             snoozedUntilMillis = o.optLong("snoozed").takeIf { it > 0L },

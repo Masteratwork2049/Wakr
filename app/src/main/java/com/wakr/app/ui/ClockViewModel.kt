@@ -17,7 +17,6 @@ import com.wakr.app.alarm.AlarmScheduler
 import com.wakr.app.alarm.Notifications
 import com.wakr.app.alarm.TimerRuntime
 import com.wakr.app.core.Alarm
-import com.wakr.app.core.GroupEdit
 import com.wakr.app.core.occurrenceDay
 import com.wakr.app.core.changeOnce
 import com.wakr.app.core.RoutineProfile
@@ -182,25 +181,12 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     private fun canChange(alarm: Alarm): Boolean =
         !(alarm.ringingAt != null && alarm.missionsRemaining) && !needsPreRingChallenge(alarm)
 
-    internal fun applyGroup(edit: GroupEdit, result: (Boolean) -> Unit) = viewModelScope.launch {
-        var applied = false
-        val updated = store.updateAlarms { current ->
-            val revised = edit.applyTo(current, ::canChange)
-            applied = revised != null
-            revised ?: current
-        }
-        if (applied) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            updated.filter { it.id in edit.changes }.forEach { AlarmScheduler.schedule(ctx, it) }
-        }
-        result(applied)
-    }
-
     fun pauseOrResumeAll() = viewModelScope.launch {
         val updated = store.updateAlarms { alarms ->
             val visible = alarms.filterNot { it.isWakeCheckRetry }
-            val pause = visible.none { it.pausedByGroup }
+            val pause = visible.none { it.pausedGlobally }
             if (pause && visible.any { it.enabled && !canChange(it) }) alarms
-            else alarms.map { if (it.isWakeCheckRetry) it else it.copy(pausedByGroup = pause && it.enabled, backupFor = if (pause) null else it.backupFor) }
+            else alarms.map { if (it.isWakeCheckRetry) it else it.copy(pausedGlobally = pause && it.enabled, backupFor = if (pause) null else it.backupFor) }
         }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AlarmScheduler.scheduleAll(ctx, updated) }
     }
@@ -234,7 +220,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleAlarm(id: Long) = viewModelScope.launch {
         val next = store.updateAlarms { list -> list.map {
-            if (it.id == id && canChange(it)) it.copy(backupFor = null, firstRingAt = null, ringingAt = null, missedRetries = 0, pausedByGroup = false, enabled = !it.enabled, onceDay = null, onceMinute = null, snoozedUntilMillis = null, skippedOccurrenceMillis = null, skippedOccurrenceDate = null) else it
+            if (it.id == id && canChange(it)) it.copy(backupFor = null, firstRingAt = null, ringingAt = null, missedRetries = 0, pausedGlobally = false, enabled = it.pausedGlobally || !it.enabled, onceDay = null, onceMinute = null, snoozedUntilMillis = null, skippedOccurrenceMillis = null, skippedOccurrenceDate = null) else it
         } }
         next.firstOrNull { it.id == id }?.let { a ->
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -251,9 +237,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         store.updateAlarms { current ->
             val existing = current.firstOrNull { it.id == id }
             if (existing != null && !canChange(existing)) return@updateAlarms current
-            val alarm = saved.copy(group = if (existing != null) existing.group else
-                saved.group?.let { group -> current.firstOrNull { it.group?.name == group.name }?.group })
-                .preservingDismissal(existing)
+            val alarm = saved.preservingDismissal(existing)
             applied = alarm
             (if (existing == null) current + alarm else current.map { if (it.id == id) alarm else it })
                 .sortedWith(compareBy({ it.time.hour }, { it.time.minute }))

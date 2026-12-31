@@ -14,23 +14,16 @@ internal fun Alarm.present(now: ZonedDateTime, order: List<DayOfWeek>, locale: L
     val today = local.toLocalDate()
     val fire = nextFire(local)
     val date = fire?.toLocalDate()
-    val groupName = group?.name
-    val rule = groupRule()
     val nominal = fire?.let { occurrenceDay(it) }
     val status = when {
-        group?.paused == true -> "Paused · $groupName"
-        pausedByGroup -> "Paused"
+        pausedGlobally -> "Paused"
         wake.pausedUntilEpochDay?.let { it > today.toEpochDay() } == true ->
             "Paused until " + java.time.LocalDate.ofEpochDay(wake.pausedUntilEpochDay)
                 .format(DateTimeFormatter.ofPattern("d MMM", locale))
         enabled && snoozedUntilMillis != null && snoozedUntilMillis > now.toInstant().toEpochMilli() -> "Snoozed"
         onceDay != null && nominal?.toEpochDay() == onceDay && onceMinute != null -> "Changed once"
-        rule != null && rule.minutes == 0 && today in rule ->
-            "Paused through " + rule.end.format(DateTimeFormatter.ofPattern("d MMM", locale))
-        rule != null && nominal != null && nominal in rule && rule.minutes != 0 ->
-            (if (rule.minutes > 0) "+" else "") + "${rule.minutes} min · $groupName"
         temporary -> "Temporary"
-        else -> groupName
+        else -> null
     }
     val repeat = when {
         isOneShot -> when (date) {
@@ -46,7 +39,7 @@ internal fun Alarm.present(now: ZonedDateTime, order: List<DayOfWeek>, locale: L
     }
     val count = if (wake.missionMode == MissionMode.CHAIN) missions.size else minOf(1, missions.size)
     val shifted = fire != null && nominal != null && snoozedUntilMillis == null &&
-        ((rule != null && nominal in rule && rule.minutes != 0) || onceDay == nominal.toEpochDay())
+        onceDay == nominal.toEpochDay()
     return AlarmPresentation(repeat, status, count, isPreRingProtected(now),
         if (shifted) fire!!.toLocalTime() else time)
 }

@@ -145,7 +145,7 @@ internal object WakeChecks {
             .copy(completedWakeChecks = check.passedCount + 1, passedWakeChecks = passedCount))
         if (!confirmed) {
             val due = now + 1800
-            val retry = check.alarm.copy(id = store.nextId(), enabled = true, pausedByGroup = false, group = null, days = emptySet(),
+            val retry = check.alarm.copy(id = store.nextId(), enabled = true, pausedGlobally = false, days = emptySet(),
                 ringingAt = null, firstRingAt = null, ringSoundUri = null, missionMuteCount = null, missionIndex = 0, missedRetries = 0, snoozeCount = 0,
                 rebootCount = 0, skippedOccurrenceDate = null, skippedOccurrenceMillis = null, snoozedUntilMillis = null,
                 isWakeCheckRetry = true, backupFor = null, wake = check.alarm.wake.copy(backupMinutes = 0, relativeTriggerMillis = due, scheduledDateEpochDay = null,

@@ -53,7 +53,8 @@ internal fun StylePreview(modifier: Modifier = Modifier) {
                     Text("07:15", color = c.onSurface, fontSize = 38.sp, maxLines = 1,
                         fontFamily = ClockFace.family(48f, width = 47f, weight = 570))
                     Box(Modifier.weight(1f)) { AlarmNamePill("College") }
-                    WakrSwitch(true, null)
+                    var sampleOn by remember { mutableStateOf(true) }
+                    WakrSwitch(sampleOn, { sampleOn = it })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.weight(1f).liquid(GlassPart.DOCK, CircleShape, c.surfaceContainerHigh, c.surfaceContainerHigh)
@@ -174,7 +175,7 @@ internal fun GlassPreferences(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(part.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    WakrSwitch(on, null)
+                    WakrSwitch(on, { next -> change { it.withPart(part, next) } }, rowHandlesTap = true)
                 }
             }
         }

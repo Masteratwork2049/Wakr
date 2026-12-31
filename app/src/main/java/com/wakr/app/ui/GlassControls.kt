@@ -123,8 +123,8 @@ internal fun Modifier.controlLens(
     val raised = if (lift == null) sensor else sensor.graphicsLayer {
         val t = lift.value.coerceIn(0f, 1f)
         scaleX = 1f + (if (thumb) .21f else .065f) * t
-        scaleY = 1f + (if (thumb) .26f else .11f) * t
-        translationY = -2.dp.toPx() * t
+        scaleY = scaleX
+        transformOrigin = TransformOrigin.Center
         shadowElevation = 6.dp.toPx() * t
         this.shape = shape
     }
@@ -162,46 +162,6 @@ internal fun Modifier.controlLens(
 
 // The separate track recording contains no thumb. It is safe to magnify while
 // a switch animates or the user drags the slider in either layout direction.
-@Composable
-internal fun LiquidSwitch(
-    checked: Boolean, change: ((Boolean) -> Unit)?, modifier: Modifier,
-) {
-    val c = MaterialTheme.colorScheme
-    val track = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    val source = controlSource()
-    val lens = com.kyant.backdrop.backdrops.rememberCombinedBackdrop(source, track)
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val dragged by interaction.collectIsDraggedAsState()
-    var contact by remember { mutableStateOf(false) }
-    Box(modifier.pointerInput(Unit) {
-        // Also works for passive switches inside a parent toggleable row.
-        awaitEachGesture {
-            awaitFirstDown(false, PointerEventPass.Initial)
-            contact = true
-            try {
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                } while (event.changes.any { it.pressed })
-            } finally { contact = false }
-        }
-    }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(52.dp, 32.dp).layerBackdrop(track)
-            .controlLens(source, color = if (checked) c.primary else c.surfaceContainerHighest,
-                solid = checked, interactive = false))
-        Switch(checked, change, interactionSource = interaction,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = Color.Transparent, uncheckedTrackColor = Color.Transparent,
-                checkedBorderColor = Color.Transparent, uncheckedBorderColor = Color.Transparent,
-                checkedThumbColor = Color.Transparent, uncheckedThumbColor = Color.Transparent),
-            thumbContent = {
-                Box(Modifier.requiredSize(24.dp).controlLens(lens, thumb = true,
-                    color = if (checked) c.onPrimary else c.onSurface,
-                    held = contact || pressed || dragged))
-            })
-    }
-}
-
 @Composable
 internal fun LiquidSlider(
     value: Float, change: (Float) -> Unit, finish: () -> Unit,

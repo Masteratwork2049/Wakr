@@ -71,7 +71,7 @@ internal fun QuickAlarmEditor(
     val zone = alarm.scheduleZone(ZoneId.systemDefault())
     val minute by com.wakr.app.ui.rememberWallTicker(60_000L)
     val due = remember(alarm.time, alarm.days, w, minute, zone) {
-        alarm.copy(enabled = true, pausedByGroup = false, snoozedUntilMillis = null)
+        alarm.copy(enabled = true, pausedGlobally = false, snoozedUntilMillis = null)
             .nextFire(Instant.ofEpochMilli(minute).atZone(zone))
     }
     val backup = due?.plusMinutes(w.backupMinutes.toLong())
@@ -128,15 +128,6 @@ internal fun QuickAlarmEditor(
                         else alarm.repeatLabel()
                     Text(listOfNotNull(schedule, w.timeZoneId, w.pausedUntilEpochDay?.let { "Paused until ${LocalDate.ofEpochDay(it)}" })
                         .joinToString(" · "), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    alarm.group?.let { group ->
-                        val rule = alarm.groupRule()
-                        val state = when {
-                            group.paused -> "Paused"
-                            rule != null && rule.end >= LocalDate.now(zone) -> "Temporary schedule · editing regular time"
-                            else -> null
-                        }
-                        Text(listOfNotNull(group.name, state).joinToString(" · "), color = colors.primary)
-                    }
                     WakeRoutineSection(w, alarm.missions, setWake, setMissions)
                     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh) {
                         Column {

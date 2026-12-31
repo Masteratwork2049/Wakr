@@ -70,6 +70,7 @@ fun ClockDock(
 ) {
     val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val liquidDock = LocalGlass.current.applies(GlassPart.DOCK)
     val dockTint = if (dark) MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f) else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .84f)
 
@@ -104,11 +105,14 @@ fun ClockDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FAB_GAP),
         ) {
+            val edgePadding = ((dockWidth - minTabWidth) / 2).coerceIn(0.dp, 8.dp)
             MagnifyingDock(
                 modifier = Modifier.width(dockWidth).height(DOCK_HEIGHT)
-                    .graphicsLayer { translationX = dockShift.toPx() },
-                tabs = destinations, select = onSelect,
-            ) {
+                    .graphicsLayer {
+                        translationX = dockShift.toPx() * (if (rtl) -1f else 1f)
+                    },
+                tabs = destinations, edge = edgePadding, select = onSelect,
+            ) { lens ->
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .luminousElasticClickable(
@@ -128,7 +132,9 @@ fun ClockDock(
                         .then(if (enableGlow) Modifier.blueGlow(RoundedCornerShape(DOCK_HEIGHT / 2)) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val edgePadding = ((dockWidth - minTabWidth) / 2).coerceIn(0.dp, 8.dp)
+                    val hideInk by remember(lens) {
+                        androidx.compose.runtime.derivedStateOf { lens.value > .25f }
+                    }
                     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = edgePadding)) {
                         val selectedIndex = destinations.indexOf(selected).coerceAtLeast(0)
                         val itemWidth = maxWidth / destinations.size
@@ -150,6 +156,8 @@ fun ClockDock(
                                 }
                                 .size(indicatorSize)
                                 .graphicsLayer {
+                                    // This is the only orange indicator, including in the recorded dock.
+                                    alpha = (1f - lens.value * 1.6f).coerceIn(0f, 1f)
                                     if (liquidDock && motion != com.wakr.app.data.WakrMotion.REDUCED) {
                                         val fraction = (pagePosition?.invoke() ?: 0f) % 1f
                                         val travel = 4f * fraction * (1f - fraction)
@@ -171,7 +179,7 @@ fun ClockDock(
                                     tab = d,
                                     selected = d == selected,
                                     iconColor = when {
-                                        d != selected -> MaterialTheme.colorScheme.onSurface
+                                        d != selected || hideInk -> MaterialTheme.colorScheme.onSurface
                                         liquidDock -> MaterialTheme.colorScheme.onPrimary
                                         else -> MaterialTheme.colorScheme.primary
                                     },

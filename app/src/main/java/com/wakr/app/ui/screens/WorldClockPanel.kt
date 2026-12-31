@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntSize
 import android.os.Build
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.wakr.app.core.previewInstant
 import com.wakr.app.ui.WorldClockCardTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
@@ -140,10 +143,12 @@ fun WorldClockPanel(
     onShowLocalTime: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val now by rememberWallTicker(if (LocalWorldOptions.current.showSeconds) 1000L else 60_000L)
-    val localCity = prettify(ZoneId.systemDefault().id).copy(region = "Local Time")
-    val selected = cities.firstOrNull { it.id == selectedCityId } ?: localCity
     val presentation = LocalWorldClockPresentation.current
+    val live by rememberWallTicker(if (LocalWorldOptions.current.showSeconds) 1000L else 60_000L)
+    val now = previewInstant(live, presentation.steps)
+    val home = ZoneId.systemDefault()
+    val localCity = remember(home) { prettify(home.id).copy(region = "Local Time") }
+    val selected = cities.firstOrNull { it.id == selectedCityId } ?: localCity
     val state = presentation.grid
     var collapse by presentation.collapse
     val density = LocalDensity.current
@@ -170,9 +175,11 @@ fun WorldClockPanel(
             MaterialTheme.colorScheme.surface.luminance() < .5f)) {
             val detailsHeight = worldClockDetailsHeight(selected, now, maxWidth)
             val normalDial = minOf(maxWidth - 24.dp, maxHeight * .48f, 320.dp).coerceAtLeast(120.dp)
-            val dialSize = if (density.fontScale > 1f || maxWidth < 360.dp)
-                minOf(normalDial, (maxHeight - detailsHeight - 124.dp * density.fontScale).coerceAtLeast(100.dp))
-                else normalDial
+            // Leave a usable, independently scrollable city list even in split screen.
+            val controls = if (presentation.expanded) 168.dp else 64.dp
+            val gridSpace = minOf(maxHeight * .42f, 172.dp * density.fontScale.coerceAtLeast(1f))
+            val headerLimit = (maxHeight - gridSpace).coerceAtLeast(1.dp)
+            val dialSize = minOf(normalDial, (headerLimit - detailsHeight - controls).coerceAtLeast(100.dp))
             val range = with(density) { dialSize.toPx() }
             val connection = remember(range, state) {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
@@ -204,10 +211,14 @@ fun WorldClockPanel(
                 .then(if (flatPortrait) Modifier else Modifier.clip(RoundedCornerShape(28.dp)))
                 .nestedScroll(connection)
                 .padding(horizontal = if (flatPortrait) 0.dp else 12.dp)) {
-                WorldClockHeader(selected, now, dialSize, collapse, detailsHeight)
+                Column(Modifier.fillMaxWidth().heightIn(max = headerLimit)
+                    .verticalScroll(rememberScrollState())) {
+                    WorldClockHeader(selected, now, dialSize, collapse, detailsHeight, presentation.steps)
+                    LookAheadCard(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                }
                 SavedLocationGrid(
                     cities = cities, localCity = localCity, onShowLocalTime = onShowLocalTime,
-                    selectedCityId = selectedCityId, nowUtcMillis = now / 60_000L * 60_000L, onSelectCity = onSelectCity,
+                    selectedCityId = selectedCityId, clock = rememberUpdatedState(now / 60_000L * 60_000L), onSelectCity = onSelectCity,
                     state = state,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
@@ -222,7 +233,7 @@ internal fun SavedLocationGrid(
     localCity: WorldCity,
     onShowLocalTime: () -> Unit,
     selectedCityId: String?,
-    nowUtcMillis: Long,
+    clock: androidx.compose.runtime.State<Long>,
     onSelectCity: (WorldCity) -> Unit,
     state: androidx.compose.foundation.lazy.grid.LazyGridState,
     modifier: Modifier = Modifier,
@@ -335,14 +346,17 @@ internal fun SavedLocationGrid(
     val emptyMessageHeight = if (displayedCities.isEmpty()) 48.dp else 0.dp
     val gridViewportHeight = (maxHeight - emptyMessageHeight).coerceAtLeast(1.dp)
     val wideOverflow = rowsHeight > gridViewportHeight - 80.dp
-    val targetGutter = if (centreShortContent && !wideOverflow)
-        maxOf(40.dp, (gridViewportHeight - rowsHeight) / 2) else 40.dp
+    val targetGutter = when {
+        !centreShortContent -> 20.dp
+        !wideOverflow -> maxOf(40.dp, (gridViewportHeight - rowsHeight) / 2)
+        else -> 40.dp
+    }
     val gutterMotion = remember { Animatable(targetGutter, androidx.compose.ui.unit.Dp.VectorConverter) }
     LaunchedEffect(targetGutter) {
         gutterMotion.animateTo(targetGutter, tween(420, easing = FastOutSlowInEasing))
     }
     val verticalGutter = gutterMotion.value
-    val edgeStrength = if (!centreShortContent || wideOverflow) 1f else 0f
+    val edgeStrength = if (wideOverflow) 1f else 0f
     var revealedCity by remember { mutableStateOf<String?>(null) }
     var completedScrollCity by remember { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
@@ -423,7 +437,8 @@ internal fun SavedLocationGrid(
                 .cityReorderGesture(reorder, canReorder,
                     onStart = { startDrag() }, onMove = { updateDrag(it) },
                     onFinish = { id, dropped -> finishDrag(id, dropped) })
-                .progressiveListEdgeMask(topStrength = edgeStrength, bottomStrength = edgeStrength)
+                .progressiveListEdgeMask(topStrength = edgeStrength, bottomStrength = edgeStrength,
+                    edgeBandsOnly = !centreShortContent)
                 .drawBehind {
                     val anchor = state.layoutInfo.visibleItemsInfo.firstOrNull()
                     if (anchor != null) {
@@ -459,7 +474,7 @@ internal fun SavedLocationGrid(
                 val entry = pageEntries["local"]
                 Box(Modifier.fillMaxWidth().cityPageEntrance(entry, cardWidth), Alignment.Center) {
                     CityGridCard(city = localCity, selected = !selectionMode && selectedCityId == null,
-                        nowUtcMillis = nowUtcMillis, onClick = { if (selectedIds.isEmpty()) onShowLocalTime() },
+                        nowUtcMillis = clock.value, onClick = { if (selectedIds.isEmpty()) onShowLocalTime() },
                         cardHeight = cardHeight, selectionMode = selectionMode, modifier = Modifier.width(cardWidth))
                 }
             }
@@ -490,7 +505,7 @@ internal fun SavedLocationGrid(
                         showSelectionBadge = selectionMode,
                         reserveDragHandle = frameCities.size > 1,
                         selected = if (selectionMode) city.id in selectedIds else city.id == selectedCityId,
-                        nowUtcMillis = nowUtcMillis,
+                        nowUtcMillis = clock.value,
                         onSelect = { if (selectedIds.isNotEmpty()) toggleSelection(city.id) else onSelectCity(city) },
                         onLongPress = {
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -631,12 +646,13 @@ private fun CityGridCard(
     reserveDragHandle: Boolean = false,
 ) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val local = city.timeAt(nowUtcMillis)
+    val local = remember(city.zone, nowUtcMillis) { city.timeAt(nowUtcMillis) }
     val use24h = world24Hour()
-    val time = remember(city, nowUtcMillis, locale, use24h) {
-        local.format(DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm", locale))
-    }
-    val date = remember(city, nowUtcMillis, locale) { local.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale)) }
+    val clockFormat = remember(locale, use24h) { DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm", locale) }
+    val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE, d MMM", locale) }
+    val periodFormat = remember(locale) { DateTimeFormatter.ofPattern(" a", locale) }
+    val time = remember(local, clockFormat) { local.format(clockFormat) }
+    val date = remember(local, dateFormat) { local.format(dateFormat) }
     val scheme = MaterialTheme.colorScheme
     val primary = scheme.primary
     val dark = scheme.surface.luminance() < .5f
@@ -680,7 +696,9 @@ private fun CityGridCard(
         val reserved = (if (!use24h) 20f else 0f) + if (reserveDragHandle) 26f else 0f
         val measurer = rememberTextMeasurer()
         val baseTimeStyle = WorldClockType.cardTime()
-        val measuredWidth = measurer.measure(time, baseTimeStyle).size.width.toFloat()
+        val measuredWidth = remember(measurer, baseTimeStyle, time) {
+            measurer.measure(time, baseTimeStyle).size.width.toFloat()
+        }
         val availableWidth = with(LocalDensity.current) { (maxWidth - (28f + reserved).dp).toPx() }
         val timeSize = 34.sp * minOf(1f, availableWidth / measuredWidth.coerceAtLeast(1f))
 
@@ -708,9 +726,12 @@ private fun CityGridCard(
             }
             Row(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.Bottom) {
-                WorldClockCardTime(time, city.zone.id, style = WorldClockType.cardTime(timeSize),
+                // Scrubbing must not queue a separate rolling animation for every digit and city.
+                if (LocalWorldClockPresentation.current.expanded) {
+                    Text(time, style = WorldClockType.cardTime(timeSize), color = scheme.onSurface, maxLines = 1)
+                } else WorldClockCardTime(time, city.zone.id, style = WorldClockType.cardTime(timeSize),
                     color = scheme.onSurface)
-                if (!use24h) Text(local.format(DateTimeFormatter.ofPattern(" a", locale)),
+                if (!use24h) Text(local.format(periodFormat),
                     style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 3.dp))
             }

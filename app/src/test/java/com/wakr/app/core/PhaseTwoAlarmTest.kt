@@ -20,7 +20,7 @@ class PhaseTwoAlarmTest {
         val duplicate = original.asDuplicate()
         assertFalse(duplicate.enabled)
         assertTrue(original.copy(enabled = true).asDuplicate().enabled)
-        assertTrue(original.copy(enabled = true, pausedByGroup = true).asDuplicate().pausedByGroup)
+        assertTrue(original.copy(enabled = true, pausedGlobally = true).asDuplicate().pausedGlobally)
         assertEquals(0L, duplicate.id)
         assertEquals(original.time, duplicate.time)
         assertNull(duplicate.createdAt)
@@ -55,7 +55,7 @@ class PhaseTwoAlarmTest {
         val date = LocalDate.of(2026, 12, 1)
         val weekly = alarm.copy(days = setOf(DayOfWeek.FRIDAY), wake = WakeOptions(pausedUntilEpochDay = date.toEpochDay()))
         assertEquals(LocalDate.of(2026, 12, 4), weekly.nextFire(now)?.toLocalDate())
-        assertNull(weekly.copy(pausedByGroup = true).nextFire(now))
+        assertNull(weekly.copy(pausedGlobally = true).nextFire(now))
     }
 
     @Test fun weeklyAlarmSkipsNextWeekWhenTodaysTimeHasPassed() {

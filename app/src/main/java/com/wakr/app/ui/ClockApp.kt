@@ -99,7 +99,6 @@ import com.wakr.app.core.WorldCity
 import com.wakr.app.data.DefaultStartupPage
 import com.wakr.app.data.AlarmLayout
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Folder
 import com.wakr.app.data.order
 import com.wakr.app.ui.screens.AlarmsScreen
 import androidx.compose.material.icons.outlined.WbSunny
@@ -190,6 +189,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         val activeTab = tab ?: startTab?.let { k -> Tab.entries.firstOrNull { it.key == k } } ?: defaultTab
         LaunchedEffect(activeTab) {
             if (activeTab != Tab.WORLD) {
+                worldPresentation.closePreview()
                 worldPresentation.deletionSelection.value = emptySet()
                 worldPresentation.deletionConfirmation.value = false
             }
@@ -253,15 +253,14 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         }
         var alarmSelection by remember { mutableStateOf(emptySet<Long>()) }
         val alarmSelectionCount = alarmSelection.size
-        var groupSelection by remember { mutableStateOf<Set<Long>?>(null) }
         var clearSelectionSignal by remember { mutableIntStateOf(0) }
         var selectAllSignal by rememberSaveable { mutableIntStateOf(0) }
         var duplicateSignal by remember { mutableIntStateOf(0) }
         var deleteClickSignal by remember { mutableIntStateOf(0) }
-        var comparing by rememberSaveable { mutableStateOf(false) }
         var showSettings by rememberSaveable { mutableStateOf(false) }
-        androidx.activity.compose.BackHandler(comparing && activeTab == Tab.WORLD && !showSettings && !showAddCitySheet) {
-            comparing = false
+        androidx.activity.compose.BackHandler(activeTab == Tab.WORLD && !showSettings && !showAddCitySheet &&
+            worldPresentation.expanded && worldPresentation.deletionSelection.value.isEmpty()) {
+            worldPresentation.closePreview()
         }
         val settingsProgress = remember { Animatable(if (showSettings) 1f else 0f) }
         val scope = rememberCoroutineScope()
@@ -309,20 +308,6 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
         }
         val snackbar = remember { SnackbarHostState() }
         var healthOpen by rememberSaveable { mutableStateOf(false) }
-        groupSelection?.let { ids ->
-            val alarms by vm.alarms.collectAsStateWithLifecycle()
-            com.wakr.app.ui.sheets.AlarmGroupsDialog(alarms, ids, settings.alarms.cards24Hour,
-                onClose = { groupSelection = null }) { edit ->
-                groupSelection = null
-                guardAlarmChanges(edit.changes.keys) {
-                    vm.applyGroup(edit) { success ->
-                        if (success) clearSelectionSignal++
-                        scope.launch { snackbar.showSnackbar(if (success) "Alarm groups updated"
-                            else "Alarms changed or still active. Check the group and try again.") }
-                    }
-                }
-            }
-        }
         if (healthOpen) {
             val alarms by vm.alarms.collectAsStateWithLifecycle()
             com.wakr.app.ui.screens.AlarmHealthSheet(
@@ -422,7 +407,6 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                     worldPresentation.deletionSelection.value = cities.mapTo(mutableSetOf()) { it.id }
                                 } else selectAllSignal++
                             },
-                            onGroup = if (activeTab == Tab.ALARMS) ({ groupSelection = alarmSelection }) else null,
                             onDuplicate = if (activeTab == Tab.ALARMS) ({ duplicateSignal++ }) else null,
                             deleteDescription = if (activeTab == Tab.WORLD) "Delete selected locations" else "Delete selected alarms",
                         )
@@ -433,18 +417,12 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                             if (activeTab == Tab.ALARMS) {
                                 Text("Alarms", style = MaterialTheme.typography.headlineMedium, maxLines = 1)
                             } else if (activeTab != Tab.MORNING) {
-                                Text(if (activeTab == Tab.WORLD && comparing) "Look ahead" else activeTab.label,
+                                Text(activeTab.label,
                                     style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                             }
                         },
                         expandedHeight = 68.dp,
                         actions = {
-                            if (activeTab == Tab.ALARMS) WakrIconButton(onClick = { groupSelection = emptySet() }) {
-                                Icon(Icons.Outlined.Folder, "Alarm groups")
-                            }
-                            if (activeTab == Tab.WORLD) WakrTextButton(onClick = { comparing = !comparing }) {
-                                Text(if (comparing) "Done" else "Look ahead")
-                            }
                             AlarmLayoutPill(
                                 visible = activeTab == Tab.ALARMS,
                                 layout = settings.alarms.layout,
@@ -571,13 +549,11 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                     onSelectionChange = { alarmSelection = it },
                                     clearSelectionSignal = clearSelectionSignal, deleteClickSignal = deleteClickSignal,
                                     editingAlarm = editing, widePane = single,
-                                    watchAlarmVolume = activeTab == Tab.ALARMS,
+                                    watchAlarmVolume = activeTab == Tab.ALARMS && !showSettings && editing == null && !showNewAlarmPicker,
                                     contentPadding = insets, modifier = layout)
                             }
                         }
-                        if (current == Tab.WORLD && comparing) {
-                            com.wakr.app.ui.screens.WorldComparison(cities, contentPadding = body)
-                        } else if (wideClockPages) {
+                        if (wideClockPages) {
                             com.wakr.app.ui.screens.WideClockPages(
                                 worldSelected = current == Tab.WORLD,
                                 cities = cities, selectedCityId = selectedWorldCityId,
@@ -634,7 +610,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         MorningScreen(alarms, history, body, settings.alarms.cards24Hour,
                             selected = pagerState.settledPage == Tab.MORNING.ordinal,
                             onPauseAll = {
-                                val ids = if (alarms.any { it.pausedByGroup }) emptySet() else alarms.filter { it.enabled }.map { it.id }.toSet()
+                                val ids = if (alarms.any { it.pausedGlobally }) emptySet() else alarms.filter { it.enabled }.map { it.id }.toSet()
                                 guardAlarmChanges(ids) { vm.pauseOrResumeAll() }
                             },
                             onAdd = { showNewAlarmPicker = true },
@@ -678,7 +654,8 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                     destinations = Tab.entries,
                     selected = dockTab,
                     pagePosition = {
-                        pagerState.currentPage + pagerState.currentPageOffsetFraction
+                        // On lens release reveal the destination directly. Page swipes still track the finger.
+                        pagerNavigationTarget?.toFloat() ?: (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                     },
                     onSelect = {
                         if (it != activeTab || pagerState.isScrollInProgress ||

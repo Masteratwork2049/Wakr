@@ -40,7 +40,7 @@ internal fun NextAlarmDetails(
             color = ink, style = MaterialTheme.typography.labelLarge)
     }
     if (low) Text("Battery below 20% and unplugged", color = ink)
-    val paused = alarms.any { it.pausedByGroup }
+    val paused = alarms.any { it.pausedGlobally }
     if (paused || alarms.any { it.enabled }) WakrTonalButton(onClick = pause) {
         Text(if (paused) "Resume alarms" else "Pause all alarms")
     }

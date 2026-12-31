@@ -89,7 +89,7 @@ internal fun NextAlarmPill(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("$day · In " + humanUntil(now, due.at), style = MaterialTheme.typography.titleSmall)
-                            val info = listOfNotNull(a.group?.name,
+                            val info = listOfNotNull(
                                 if (a.snoozedUntilMillis != null) "Snoozed" else if (a.onceDay == a.occurrenceDay(local).toEpochDay()) "Changed once" else null,
                                 when (count) { 0 -> null; 1 -> "1 mission"; else -> "$count missions" },
                                 if (a.isPreRingProtected(now)) "Protected now" else if (a.wake.unlockMissions.isNotEmpty()) "Pre-ring protection" else null,
@@ -139,7 +139,7 @@ internal fun NextAlarmPill(
                         HorizontalDivider()
                         if (!adaptive) Text(a.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (!adaptive) Text(listOfNotNull(a.group?.name, if (snoozing) "Snoozed" else if (changed) "Changed once" else null,
+                        if (!adaptive) Text(listOfNotNull(if (snoozing) "Snoozed" else if (changed) "Changed once" else null,
                             if (missions == 1) "1 mission" else "$missions missions", lock).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -61,7 +61,7 @@ class PhaseOneTest {
         assertEquals("Today", alarm.info().repeat)
         assertEquals("Tomorrow", alarm.copy(time = LocalTime.of(5, 30)).info().repeat)
         assertEquals("Once", alarm.copy(enabled = false).info().repeat)
-        assertEquals("Paused", alarm.copy(pausedByGroup = true).info().status)
+        assertEquals("Paused", alarm.copy(pausedGlobally = true).info().status)
         assertEquals("Snoozed", alarm.copy(snoozedUntilMillis = local.plusMinutes(8).toInstant().toEpochMilli()).info().status)
     }
 
