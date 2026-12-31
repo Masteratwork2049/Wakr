@@ -111,6 +111,7 @@ fun ClockTheme(
         // quietly painting grey back over a pure-black AMOLED background, which is the one thing
         // the setting exists to prevent.
         LocalTonalElevationEnabled provides !amoled,
+        androidx.compose.material3.LocalContentColor provides scheme.onSurface,
         com.wakr.app.ui.LocalGlass provides settings.glass,
         LocalOriginalGlow provides (!settings.dynamicColor && settings.style == com.wakr.app.data.WakrStyle.MONOCHROME),
         LocalWakrMotion provides if (android.animation.ValueAnimator.areAnimatorsEnabled()) settings.motion

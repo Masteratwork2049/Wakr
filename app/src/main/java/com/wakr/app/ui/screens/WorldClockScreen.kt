@@ -298,6 +298,7 @@ private fun CityRow(
                     shape = RoundedCornerShape(percent = 50),
                     tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .94f),
                     borderAlpha = .76f,
+                    part = com.wakr.app.data.GlassPart.WORLD,
                 )
                 .padding(horizontal = 16.dp)
                 .height(ROW_HEIGHT_DP.dp)

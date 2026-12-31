@@ -167,7 +167,11 @@ fun ClockDock(
                             DockItem(
                                 tab = d,
                                 selected = d == selected,
-                                iconColor = if (liquidDock && d == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                iconColor = when {
+                                    d != selected -> MaterialTheme.colorScheme.onSurface
+                                    liquidDock -> MaterialTheme.colorScheme.onPrimary
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
                                 onClick = { onSelect(d) },
                             )
                         }
@@ -289,14 +293,14 @@ private fun RowScope.DockItem(tab: Tab, selected: Boolean, iconColor: Color, onC
         if (tab == Tab.WORLD) {
             RotatingGlobe(
                 phase = { rotation.value },
-                tint = if (selected) MaterialTheme.colorScheme.primary else iconColor,
+                tint = iconColor,
                 modifier = Modifier.size(27.dp).graphicsLayer { scaleX = selectedScale; scaleY = selectedScale }
                     .clearAndSetSemantics { contentDescription = tab.label },
             )
         } else if (tab == Tab.STOPWATCH) {
             StopwatchDockIcon(
                 phase = { rotation.value },
-                tint = if (selected) MaterialTheme.colorScheme.primary else iconColor,
+                tint = iconColor,
                 modifier = Modifier.size(27.dp).graphicsLayer { scaleX = selectedScale; scaleY = selectedScale }
                     .clearAndSetSemantics { contentDescription = tab.label },
             )
@@ -304,7 +308,7 @@ private fun RowScope.DockItem(tab: Tab, selected: Boolean, iconColor: Color, onC
         Icon(
             imageVector = tab.icon,
             contentDescription = tab.label,
-            tint = if (selected) MaterialTheme.colorScheme.primary else iconColor,
+            tint = iconColor,
             modifier = Modifier
                 .size(27.dp)
                 .graphicsLayer {

@@ -557,7 +557,8 @@ internal fun StopwatchDial(
             .clip(CircleShape)
             .liquid(com.wakr.app.data.GlassPart.FACE, CircleShape, colors.surfaceContainerHigh,
                 classic = colors.surfaceContainerLow.copy(alpha = .96f))
-            .border(1.25.dp, colors.outline.copy(alpha = if (selected) .58f else .12f), CircleShape),
+            .border(if (selected) 2.dp else 1.dp,
+                if (selected) colors.primary else colors.outline.copy(alpha = .12f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.matchParentSize().graphicsLayer { }) {

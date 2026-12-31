@@ -27,11 +27,8 @@ import com.wakr.app.ui.theme.LocalWakrMotion
 
 internal val LocalGlass = compositionLocalOf { GlassSettings() }
 
-/**
- * Native interpretation of Liquid Glass Easy's lite path. The two brushes and outline
- * depend on size and style only. No backdrop capture, blur pass, or idle animation.
- * The fill is drawn before content, so highlights never refract glyphs.
- */
+/** Use Backdrop for large panes. Small keys and separate dialog windows use a
+ * cached satin finish, with no capture per key, switch thumb or text glyph. */
 @Composable
 internal fun Modifier.liquid(
     part: GlassPart,
@@ -43,60 +40,42 @@ internal fun Modifier.liquid(
 ): Modifier {
     val glass = LocalGlass.current
     if (!glass.applies(part)) return if (classic == null) this else background(classic, shape)
+    val source = LocalGlassSource.current
+    val large = when (part) {
+        GlassPart.DOCK -> !bright // The moving selection sits on the dock.
+        GlassPart.ADD, GlassPart.FACE, GlassPart.WORLD, GlassPart.ACTIVE,
+        GlassPart.INACTIVE, GlassPart.NEXT -> true
+        else -> false
+    }
+    if (large && source != null) return nativePane(source, part, glass, shape, base, edgeOnly)
     val accent = MaterialTheme.colorScheme.primary
     return drawWithCache {
-        val inactive = part == GlassPart.INACTIVE
-        val card = inactive || part == GlassPart.ACTIVE || part == GlassPart.FACE
         val panel = part == GlassPart.DIALOG || part == GlassPart.SHEET
-        val dark = base.luminance() < .45f
         val frost = glass.frost / 100f
-        val chroma = if (inactive) 0f else glass.tint / 100f
-        val ink = if (inactive) {
-            val gray = (base.red + base.green + base.blue) / 3
-            Color(gray, gray, gray)
-        } else lerp(base, accent, chroma * if (card || panel) .20f else .32f)
-        // Panels and nav float above text. Keep their least opaque point readable.
-        val alpha = when {
-            panel -> .86f + .14f * frost
-            part == GlassPart.DOCK -> .77f + .22f * frost
-            bright -> .84f + .16f * frost
-            else -> .50f + .49f * frost
-        }
-        val strength = when {
-            inactive -> .31f
-            card -> .47f
-            panel -> .65f
-            else -> 1f
-        }
-        val white = Color.White
-        val light = lerp(white, accent, chroma * .36f)
+        val tint = if (bright || part == GlassPart.INACTIVE) 0f else glass.tint / 100f
+        val ink = lerp(base.copy(alpha = 1f), accent, tint * .09f)
+        val fill = ink.copy(alpha = when {
+            large || panel -> .91f + .09f * frost
+            bright -> .92f + .08f * frost
+            else -> .62f + .36f * frost
+        })
         val outline = shape.createOutline(size, layoutDirection, this)
+        val glint = if (ink.luminance() < .45f) Color.White else Color.Black
         val rim = Brush.linearGradient(
-            0f to light.copy(alpha = .93f * strength),
-            .24f to light.copy(alpha = .17f * strength),
-            .49f to accent.copy(alpha = chroma * .24f * strength),
-            .73f to (if (dark) light else Color.Black).copy(alpha = .16f * strength),
-            1f to light.copy(alpha = .86f * strength),
-            end = Offset(size.width, size.height),
-        )
-        val core = ink.copy(alpha = alpha)
-        val sheen = if (edgeOnly) Brush.verticalGradient(
-            0f to light.copy(alpha = .17f * strength),
-            .36f to Color.Transparent,
-            .83f to Color.Transparent,
-            1f to light.copy(alpha = .08f * strength),
-        ) else Brush.linearGradient(
-            0f to lerp(core, light, .23f * strength),
-            .29f to lerp(core, white, .035f * strength),
-            .74f to core,
-            1f to lerp(core, light, .13f * strength),
-            end = Offset(size.width * .40f, size.height),
-        )
-        val stroke = Stroke(if (card) 1.25.dp.toPx() else 2.dp.toPx())
+            0f to glint.copy(alpha = .34f),
+            .35f to glint.copy(alpha = .05f),
+            .65f to Color.Transparent,
+            1f to glint.copy(alpha = .18f),
+            end = Offset(size.width, size.height))
+        val sheen = Brush.verticalGradient(listOf(
+            glint.copy(alpha = if (bright) .075f else .055f), Color.Transparent))
+        val stroke = Stroke(.65.dp.toPx())
         onDrawWithContent {
-            if (!edgeOnly) drawOutline(outline, sheen)
+            if (!edgeOnly) {
+                drawOutline(outline, fill)
+                drawOutline(outline, sheen)
+            }
             drawContent()
-            if (edgeOnly) drawOutline(outline, sheen)
             drawOutline(outline, rim, style = stroke)
         }
     }
@@ -243,7 +222,8 @@ internal fun WakrChip(
 ) {
     val shape = FilterChipDefaults.shape
     FilterChip(selected, onClick, label, modifier = modifier.liquid(GlassPart.CONTROLS,
-        shape, edgeOnly = selected), shape = shape)
+        shape, edgeOnly = selected), shape = shape,
+        border = if (LocalGlass.current.applies(GlassPart.CONTROLS)) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = selected))
 }
 
 @Composable
@@ -277,7 +257,8 @@ internal fun WakrOutline(
     content: @Composable RowScope.() -> Unit,
 ) {
     OutlinedButton(onClick = onClick, modifier = modifier.liquid(GlassPart.CONTROLS, ButtonDefaults.outlinedShape),
-        enabled = enabled, colors = colors, border = border, content = content)
+        enabled = enabled, colors = colors,
+        border = if (LocalGlass.current.applies(GlassPart.CONTROLS)) null else border, content = content)
 }
 
 @Composable

@@ -393,6 +393,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             snackbarHost = { SwipeAwaySnackbarHost(snackbar, Modifier.padding(bottom = DOCK_RESERVE)) },
             topBar = {
                 if ((activeTab == Tab.ALARMS && alarmSelectionCount > 0) ||
@@ -563,7 +564,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                             }
                         }
                         if (current == Tab.WORLD && comparing) {
-                            com.wakr.app.ui.screens.WorldComparison(cities, Modifier.padding(body))
+                            com.wakr.app.ui.screens.WorldComparison(cities, contentPadding = body)
                         } else if (wideClockPages) {
                             com.wakr.app.ui.screens.WideClockPages(
                                 worldSelected = current == Tab.WORLD,
@@ -647,40 +648,42 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 }
             }
 
-            HorizontalPager(
-                state = pagerState,
-                key = { Tab.entries[it].key },
-                userScrollEnabled = !showSettings && !showAddCitySheet && !showNewAlarmPicker && editing == null &&
-                    alarmSelectionCount == 0 && worldPresentation.deletionSelection.value.isEmpty(),
-                flingBehavior = PagerDefaults.flingBehavior(pagerState,
-                    snapAnimationSpec = spring(stiffness = 380f, dampingRatio = .86f)),
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationX = jumpOffset.value.dp.toPx() },
-            ) { pageContent(Tab.entries[it]) }
-
-            val dockTab = if (pagerNavigationTarget == null)
-                Tab.entries[pagerState.currentPage] else activeTab
-            ClockDock(
-                destinations = Tab.entries,
-                selected = dockTab,
-                pagePosition = {
-                    pagerState.currentPage + pagerState.currentPageOffsetFraction
-                },
-                onSelect = {
-                    pagerNavigationTarget = it.ordinal
-                    pagerNavigationRequest++
-                    tab = it
-                },
-                // Timer and Stopwatch retain their existing in-content actions.
-                showAdd = dockTab == Tab.ALARMS || dockTab == Tab.WORLD,
-                onAddLongPress = if (dockTab == Tab.ALARMS) ({ relativePicker = true; showNewAlarmPicker = true }) else null,
-                addLabel = if (dockTab == Tab.WORLD) "Add Location" else "Add alarm",
-                onAdd = { if (dockTab == Tab.WORLD) showAddCitySheet = true else showNewAlarmPicker = true },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = DOCK_CLEARANCE),
-                enableGlow = false,
-            )
+            GlassStage(Modifier.fillMaxSize(), content = {
+                HorizontalPager(
+                    state = pagerState,
+                    key = { Tab.entries[it].key },
+                    userScrollEnabled = !showSettings && !showAddCitySheet && !showNewAlarmPicker && editing == null &&
+                        alarmSelectionCount == 0 && worldPresentation.deletionSelection.value.isEmpty(),
+                    flingBehavior = PagerDefaults.flingBehavior(pagerState,
+                        snapAnimationSpec = spring(stiffness = 380f, dampingRatio = .86f)),
+                    modifier = Modifier.fillMaxSize().graphicsLayer { translationX = jumpOffset.value.dp.toPx() },
+                ) { pageContent(Tab.entries[it]) }
+            }) {
+                val dockTab = if (pagerNavigationTarget == null)
+                    Tab.entries[pagerState.currentPage] else activeTab
+                ClockDock(
+                    destinations = Tab.entries,
+                    selected = dockTab,
+                    pagePosition = {
+                        pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    },
+                    onSelect = {
+                        pagerNavigationTarget = it.ordinal
+                        pagerNavigationRequest++
+                        tab = it
+                    },
+                    // Timer and Stopwatch retain their existing in-content actions.
+                    showAdd = dockTab == Tab.ALARMS || dockTab == Tab.WORLD,
+                    onAddLongPress = if (dockTab == Tab.ALARMS) ({ relativePicker = true; showNewAlarmPicker = true }) else null,
+                    addLabel = if (dockTab == Tab.WORLD) "Add Location" else "Add alarm",
+                    onAdd = { if (dockTab == Tab.WORLD) showAddCitySheet = true else showNewAlarmPicker = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = DOCK_CLEARANCE),
+                    enableGlow = false,
+                )
+            }
           }
             }
             }

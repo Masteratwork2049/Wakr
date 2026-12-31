@@ -64,7 +64,7 @@ android {
         create("preview") {
             initWith(getByName("release"))
             // Test side by side with production and debug, even when CI signs with a fresh key.
-            applicationIdSuffix = ".glasspreview"
+            applicationIdSuffix = ".nativeglass"
             versionNameSuffix = "-preview.2"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
@@ -136,6 +136,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.text)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation("io.github.kyant0:backdrop:1.0.6")
     implementation(libs.androidx.material.icons.extended)
 
     implementation(libs.androidx.core.ktx)

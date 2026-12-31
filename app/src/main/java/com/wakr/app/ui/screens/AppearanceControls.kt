@@ -38,38 +38,43 @@ import kotlinx.coroutines.launch
 internal fun StylePreview(modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val tile = RoundedCornerShape(22.dp)
-    Column(modifier.fillMaxWidth().clearAndSetSemantics { }
-        .background(c.background, RoundedCornerShape(26.dp)).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().liquid(GlassPart.ACTIVE, tile, c.surfaceContainerHigh, c.surfaceContainerHigh)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("07:15", color = c.onSurface, fontSize = 38.sp, maxLines = 1,
-                fontFamily = ClockFace.family(48f, width = 47f, weight = 570))
-            Box(Modifier.weight(1f)) { AlarmNamePill("College") }
-            WakrSwitch(true, null)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).liquid(GlassPart.DOCK, CircleShape, c.surfaceContainerHigh, c.surfaceContainerHigh)
-                .padding(5.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                listOf(Icons.Outlined.Alarm, Icons.Outlined.Public, Icons.Outlined.HourglassEmpty,
-                    Icons.Outlined.Timer, Icons.Outlined.WbSunny).forEachIndexed { index, icon ->
-                    Icon(icon, null, tint = if (index == 0) c.onPrimary else c.onSurface,
-                        modifier = Modifier.size(32.dp).then(if (index == 0)
-                            Modifier.background(c.primary, CircleShape) else Modifier).padding(6.dp))
+    com.wakr.app.ui.GlassStage(
+        modifier.fillMaxWidth().clearAndSetSemantics { }
+            .clip(RoundedCornerShape(26.dp)).background(c.background),
+        content = {
+            Column(Modifier.fillMaxWidth().padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().liquid(GlassPart.ACTIVE, tile, c.surfaceContainerHigh, c.surfaceContainerHigh)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("07:15", color = c.onSurface, fontSize = 38.sp, maxLines = 1,
+                        fontFamily = ClockFace.family(48f, width = 47f, weight = 570))
+                    Box(Modifier.weight(1f)) { AlarmNamePill("College") }
+                    WakrSwitch(true, null)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.weight(1f).liquid(GlassPart.DOCK, CircleShape, c.surfaceContainerHigh, c.surfaceContainerHigh)
+                        .padding(5.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        listOf(Icons.Outlined.Alarm, Icons.Outlined.Public, Icons.Outlined.HourglassEmpty,
+                            Icons.Outlined.Timer, Icons.Outlined.WbSunny).forEachIndexed { index, icon ->
+                            Icon(icon, null, tint = if (index == 0) c.onPrimary else c.onSurface,
+                                modifier = Modifier.size(32.dp).then(if (index == 0)
+                                    Modifier.background(c.primary, CircleShape) else Modifier).padding(6.dp))
+                        }
+                    }
+                    Icon(Icons.Outlined.Add, null, tint = c.onPrimary,
+                        modifier = Modifier.size(42.dp).liquid(GlassPart.ADD, CircleShape, c.primary, c.primary, bright = true).padding(9.dp))
                 }
             }
-            Icon(Icons.Outlined.Add, null, tint = c.onPrimary,
-                modifier = Modifier.size(42.dp).liquid(GlassPart.ADD, CircleShape, c.primary, c.primary, bright = true).padding(9.dp))
-        }
-    }
+        },
+    )
 }
 
 @Composable
 internal fun SurfaceSelector(glass: GlassSettings, setEnabled: (Boolean) -> Unit, customize: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("Surface style", style = MaterialTheme.typography.titleMedium)
+        Text("Surface style", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WakrChip(!glass.enabled, { setEnabled(false) }, { Text("Classic") })
             WakrChip(glass.enabled, { setEnabled(true) }, { Text("Liquid Glass") })

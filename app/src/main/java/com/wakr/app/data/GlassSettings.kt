@@ -12,6 +12,7 @@ enum class GlassPart(val key: String, val title: String) {
     NEXT("next", "Next alarm"),
     LABEL("label", "Bell and name pills"),
     FACE("face", "Clock faces and dials"),
+    WORLD("world", "World clock cards"),
 }
 
 data class GlassSettings(

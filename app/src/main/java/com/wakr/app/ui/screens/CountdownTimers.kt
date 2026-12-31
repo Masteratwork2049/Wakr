@@ -74,16 +74,9 @@ internal fun CountdownTimers(
     }
 
     BoxWithConstraints(modifier) {
-        val controlsMaxHeight = maxHeight * .69f
+        val controlsMaxHeight = maxHeight * (if (timers.size > 2) .46f else .60f)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val diameter = minOf(maxHeight, maxWidth, 410.dp).coerceAtLeast(1.dp)
-                StopwatchDial(modifier = Modifier.size(diameter),
-                    turns = { selected.dialTurns(now.value) },
-                    onClick = { editingId = selected.id }, selected = true, countdown = true) {
-                    TimerReadout(selected, now, diameter)
-                }
-            }
+            CountdownDialLayout(timers, now, selected.id, { selectedId = it }, Modifier.weight(1f))
             Column(
                 Modifier.widthIn(max = 510.dp).fillMaxWidth().heightIn(max = controlsMaxHeight)
                     .verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 8.dp),
@@ -110,14 +103,6 @@ internal fun CountdownTimers(
                             Text(if (selected.state == TimerState.RUNNING) "Pause" else "Resume")
                         }
                         WakrOutline(onClick = { onCancel(selected.id) }, modifier = Modifier.weight(1f)) { Text("Stop") }
-                    }
-                }
-                timers.filterNot { it.id == selected.id }.forEach { other ->
-                    key(other.id) {
-                        WakrTonalButton(onClick = { selectedId = other.id }, modifier = Modifier.fillMaxWidth()) {
-                            Text(other.label.ifBlank { "Timer" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            OtherCountdown(other, now)
-                        }
                     }
                 }
                 if (hasRoom) {
@@ -155,20 +140,72 @@ private fun EditTimerNameDialog(timer: ClockTimer, onDismiss: () -> Unit, onSave
 }
 
 @Composable
-private fun TimerReadout(timer: ClockTimer, now: State<Long>, diameter: Dp) {
-    val seconds by remember(timer, now) { derivedStateOf { timer.dialSeconds(now.value) } }
-    TimerDialDigits(seconds, diameter)
-}
-
-@Composable
-private fun OtherCountdown(timer: ClockTimer, now: State<Long>) {
-    val seconds by remember(timer, now) { derivedStateOf { timer.dialSeconds(now.value) } }
-    val status = when {
-        timer.state == TimerState.PAUSED -> "Paused"
-        timer.state == TimerState.FINISHED || seconds <= 0 -> "Finished"
-        else -> "Running"
+private fun CountdownDialLayout(
+    timers: List<ClockTimer>,
+    now: State<Long>,
+    selectedId: Long,
+    onSelect: (Long) -> Unit,
+    modifier: Modifier,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth().padding(top = 8.dp).clipToBounds()) {
+        val positions = remember(maxWidth, maxHeight, timers.size) {
+            timerDialPositions(timers.size, maxWidth, maxHeight)
+        }
+        val duration = com.wakr.app.ui.theme.LocalWakrMotion.current
+        val motion = tween<Dp>(duration.duration(205), easing = FastOutSlowInEasing)
+        timers.forEachIndexed { index, timer ->
+            key(timer.id) {
+                val (targetX, targetY, diameter) = positions[index]
+                if (diameter <= 0.dp) return@key
+                val x by animateDpAsState(targetX, motion, label = "Timer horizontal position")
+                val y by animateDpAsState(targetY, motion, label = "Timer vertical position")
+                var entered by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { entered = true }
+                val reveal by animateFloatAsState(if (entered) 1f else 0f,
+                    tween(duration.duration(190), delayMillis = if (index == 0) 0 else duration.duration(75), easing = FastOutSlowInEasing),
+                    label = "Timer dial entry")
+                val picked = timer.id == selectedId
+                StopwatchDial(
+                    modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), y.roundToPx()) }
+                        .size(diameter)
+                        .graphicsLayer {
+                            alpha = reveal
+                            scaleX = .9f + .1f * reveal
+                            scaleY = scaleX
+                        }
+                        .semantics { selected = picked },
+                    turns = { timer.dialTurns(now.value) },
+                    onClick = { onSelect(timer.id) },
+                    selected = picked,
+                ) {
+                    val seconds by remember(timer, now) { derivedStateOf {
+                        timer.dialSeconds(now.value)
+                    } }
+                    Column(Modifier.padding(horizontal = diameter * .12f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        TimerDialDigits(seconds, diameter)
+                        Crossfade(
+                            when {
+                                seconds <= 0 -> "Time’s up"
+                                timer.state == TimerState.PAUSED -> "Paused · " + timer.label
+                                else -> timer.label
+                            },
+                            animationSpec = tween(duration.duration(220)),
+                            label = "Timer name",
+                        ) { name ->
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = with(LocalDensity.current) { (diameter * .09f).toSp().value.coerceAtMost(12f).sp },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
-    Text("$status · " + countdownText(seconds), maxLines = 1)
 }
 
 @Composable

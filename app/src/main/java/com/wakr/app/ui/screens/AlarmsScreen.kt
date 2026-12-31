@@ -549,11 +549,13 @@ fun FixedEdgeFadeContainer(
     content: @Composable () -> Unit,
 ) {
     val background = MaterialTheme.colorScheme.background
+    val bottomColor = if (com.wakr.app.ui.LocalGlass.current.applies(GlassPart.DOCK))
+        background.copy(alpha = .34f) else background
     Box(modifier.fillMaxSize().drawWithCache {
         val top = topInset.toPx()
         val bottom = bottomInset.toPx()
         val topFade = Brush.verticalGradient(listOf(background, background.copy(alpha = 0f)), endY = top)
-        val bottomFade = Brush.verticalGradient(listOf(background.copy(alpha = 0f), background),
+        val bottomFade = Brush.verticalGradient(listOf(background.copy(alpha = 0f), bottomColor),
             startY = size.height - bottom, endY = size.height)
         onDrawWithContent {
             drawContent()
@@ -762,14 +764,16 @@ private fun AlarmTile(
     val weight = if (armed) ClockFace.WEIGHT_ON else ClockFace.WEIGHT_OFF
     val ink = if (armed) colors.onSurface else colors.onSurfaceVariant.copy(alpha = .78f)
     val pane = com.wakr.app.ui.LocalGlass.current
+    val native = com.wakr.app.ui.LocalGlassSource.current != null
+    val opacity = if (native) .25f + .50f * pane.frost / 100f else .96f
     val activeColor = when {
-        selected || next -> colors.primaryContainer
+        selected || (next && !pane.applies(GlassPart.ACTIVE)) -> colors.primaryContainer
         pane.applies(GlassPart.ACTIVE) -> androidx.compose.ui.graphics.lerp(
-            colors.surfaceContainerHigh, colors.primary, .16f * pane.tint / 100f)
+            colors.surfaceContainerHigh, colors.primary, (if (next) .48f else .30f) * pane.tint / 100f)
         else -> colors.surfaceContainerHigh
-    }.copy(alpha = if (pane.applies(GlassPart.ACTIVE)) .54f + .46f * pane.frost / 100f else 1f)
+    }.copy(alpha = if (pane.applies(GlassPart.ACTIVE)) opacity else 1f)
     val restingColor = colors.surfaceContainer.copy(alpha =
-        if (pane.applies(GlassPart.INACTIVE)) .58f + .42f * pane.frost / 100f else 1f)
+        if (pane.applies(GlassPart.INACTIVE)) opacity + .04f else 1f)
     val fill = androidx.compose.animation.core.animateFloatAsState(
         if (armed || selected) 1f else 0f, animationSpec = tween(motion.duration(230)), label = "Arm alarm")
     val use24h = com.wakr.app.ui.LocalAlarmCards24Hour.current
@@ -793,6 +797,8 @@ private fun AlarmTile(
         modifier = Modifier.fillMaxWidth()
             .then(if (listLayout) Modifier else Modifier.height(tileHeight + textHeight))
             .clip(shape)
+            .liquid(if (armed) GlassPart.ACTIVE else GlassPart.INACTIVE, shape,
+                if (armed) activeColor else colors.surfaceContainer, edgeOnly = true)
             .drawBehind {
                 val p = fill.value
                 if (p < 1f) drawRect(restingColor)
@@ -805,8 +811,6 @@ private fun AlarmTile(
                         center = androidx.compose.ui.geometry.Offset(x, y))
                 }
             }
-            .liquid(if (armed) GlassPart.ACTIVE else GlassPart.INACTIVE, shape,
-                if (armed) activeColor else colors.surfaceContainer, edgeOnly = true)
             .combinedClickable(
                 onClick = {
                     if (inSelectionMode) {

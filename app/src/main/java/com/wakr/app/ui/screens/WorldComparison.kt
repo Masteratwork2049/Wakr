@@ -1,6 +1,6 @@
 package com.wakr.app.ui.screens
 
-import androidx.compose.foundation.background
+import com.wakr.app.data.GlassPart
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,7 +37,7 @@ internal fun world24Hour(): Boolean = when (LocalWorldOptions.current.hourFormat
 }
 
 @Composable
-internal fun WorldComparison(cities: List<WorldCity>, modifier: Modifier = Modifier) {
+internal fun WorldComparison(cities: List<WorldCity>, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     val use24 = world24Hour()
     val clock = remember(locale, use24) { DateTimeFormatter.ofPattern(if (use24) "HH:mm" else "h:mm a", locale) }
@@ -57,21 +57,24 @@ internal fun WorldComparison(cities: List<WorldCity>, modifier: Modifier = Modif
     val delta = if (offset == 0) "Now" else (if (offset > 0) "+" else "−") +
         listOfNotNull((minutes / 60).takeIf { it > 0 }?.let { "${it}h" },
             (minutes % 60).takeIf { it > 0 }?.let { "${it}m" }).joinToString(" ")
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    LazyColumn(modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding()),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "preview") {
-            Column(Modifier.fillMaxWidth().background(c.surfaceContainer, RoundedCornerShape(28.dp)).padding(18.dp),
+            Column(Modifier.fillMaxWidth().liquid(GlassPart.WORLD, RoundedCornerShape(28.dp), c.surfaceContainer, c.surfaceContainer).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val time = local.timeAt(at)
-                Text(local.city + " · " + date.format(time), style = MaterialTheme.typography.titleMedium)
+                Text(local.city + " · " + date.format(time), color = c.onSurface, style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(clock.format(time), Modifier.weight(1f), style = MaterialTheme.typography.displaySmall, color = c.primary)
-                    Text(delta, style = MaterialTheme.typography.titleMedium)
+                    Text(delta, color = c.onSurface, style = MaterialTheme.typography.titleMedium)
                 }
                 WakrSlider(offset.toFloat(), { move(it.roundToInt()) }, {}, -96f..96f, "Compare in 15 minute steps", steps = 191)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     WakrTonalButton({ move(offset - 1) }, enabled = offset > -96, contentPadding = PaddingValues(10.dp)) { Text("−15 min") }
-                    WakrTextButton({ move(0) }, enabled = offset != 0) { Text("Now") }
+                    WakrTextButton({ move(0) }, enabled = offset != 0,
+                        colors = ButtonDefaults.textButtonColors(disabledContentColor = c.onSurfaceVariant)) { Text("Now") }
                     WakrTonalButton({ move(offset + 1) }, enabled = offset < 96, contentPadding = PaddingValues(10.dp)) { Text("+15 min") }
                 }
             }
@@ -81,15 +84,15 @@ internal fun WorldComparison(cities: List<WorldCity>, modifier: Modifier = Modif
             val time = city.timeAt(at)
             val coordinates = remember(city) { cityCoordinates(city) }
             val day = coordinates?.let { solarDaylight(at, it.latitude, it.longitude) } ?: !city.isNight(at)
-            Row(Modifier.fillMaxWidth().background(c.surfaceContainer, RoundedCornerShape(22.dp)).padding(16.dp),
+            Row(Modifier.fillMaxWidth().liquid(GlassPart.WORLD, RoundedCornerShape(22.dp), c.surfaceContainer, c.surfaceContainer).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(if (day) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode,
                     if (day) "Day" else "Night", tint = if (day) c.primary else c.onSurfaceVariant)
                 Column(Modifier.weight(1f)) {
-                    Text(city.city, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(city.city, color = c.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(date.format(time), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                 }
-                Text(clock.format(time), style = MaterialTheme.typography.headlineSmall)
+                Text(clock.format(time), color = c.onSurface, style = MaterialTheme.typography.headlineSmall)
             }
         }
     }
