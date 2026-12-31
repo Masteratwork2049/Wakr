@@ -153,10 +153,9 @@ private fun CountdownDialLayout(
         }
         val duration = com.wakr.app.ui.theme.LocalWakrMotion.current
         val motion = tween<Dp>(duration.duration(205), easing = FastOutSlowInEasing)
-        timers.forEachIndexed { index, timer ->
+        if (positions.first().diameter > 0.dp) timers.forEachIndexed { index, timer ->
             key(timer.id) {
                 val (targetX, targetY, diameter) = positions[index]
-                if (diameter <= 0.dp) return@key
                 val x by animateDpAsState(targetX, motion, label = "Timer horizontal position")
                 val y by animateDpAsState(targetY, motion, label = "Timer vertical position")
                 var entered by remember { mutableStateOf(false) }

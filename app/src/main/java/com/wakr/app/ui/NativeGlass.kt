@@ -1,7 +1,6 @@
 package com.wakr.app.ui
 
 import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +19,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -38,7 +38,7 @@ internal fun glassRenderer(api: Int, accelerated: Boolean): GlassRenderer = when
     else -> GlassRenderer.LENS
 }
 
-internal val LocalGlassSource = compositionLocalOf<LayerBackdrop?> { null }
+internal val LocalGlassSource = compositionLocalOf<Backdrop?> { null }
 
 /**
  * Cards sample a stationary light field. Only the floating controls sample the
@@ -55,7 +55,7 @@ internal fun GlassStage(
         glassRenderer(Build.VERSION.SDK_INT, LocalView.current.isHardwareAccelerated) != GlassRenderer.MATTE
     val dock = live && (settings.applies(GlassPart.DOCK) || settings.applies(GlassPart.ADD))
     val capture = if (dock && overlay != null) rememberLayerBackdrop() else null
-    val field = live && ((overlay == null && dock) || settings.applies(GlassPart.NEXT) ||
+    val field = live && (dock || settings.applies(GlassPart.NEXT) ||
         settings.applies(GlassPart.ACTIVE) || settings.applies(GlassPart.INACTIVE) ||
         settings.applies(GlassPart.WORLD) || settings.applies(GlassPart.FACE))
     val background = MaterialTheme.colorScheme.background
@@ -65,12 +65,16 @@ internal fun GlassStage(
     val light = lerp(if (dark) Color.White else Color.Black, primary, tint)
     // These reflections exist inside the material only. Keep the AMOLED canvas black.
     val plate = if (field) rememberLayerBackdrop {
-        drawContent()
+        drawRect(background)
         val w = size.width
         val h = size.height
         drawRect(Brush.radialGradient(
             listOf(primary.copy(alpha = tint * .50f), Color.Transparent),
             Offset(.93f * w, .19f * h), radius = w.coerceAtLeast(1f) * .68f))
+        // A second pool of light gives the dock an edge even on an empty page.
+        drawRect(Brush.radialGradient(
+            listOf(light.copy(alpha = if (dark) .24f else .15f), Color.Transparent),
+            Offset(.18f * w, .97f * h), radius = w.coerceAtLeast(1f) * .46f))
         drawRect(Brush.linearGradient(
             0f to Color.Transparent,
             .38f to light.copy(alpha = .045f),
@@ -80,23 +84,26 @@ internal fun GlassStage(
             1f to light.copy(alpha = .12f),
             start = Offset(0f, .25f * h), end = Offset(.6f * w, .81f * h)))
     } else null
+    // Keep the transparent page above the same stationary source as its cards.
+    val dockSource = if (plate != null && capture != null)
+        rememberCombinedBackdrop(plate, capture) else capture
     Box(modifier) {
         // A retained page layer lets Backdrop replay the display list without
         // traversing the pager or its animated hands a second time.
         Box(if (capture != null) Modifier.layerBackdrop(capture).graphicsLayer { } else Modifier) {
             val backing = if (plate != null) Modifier.layerBackdrop(plate) else Modifier
-            Spacer(Modifier.matchParentSize().then(backing).background(background))
+            Spacer(Modifier.matchParentSize().then(backing))
             CompositionLocalProvider(LocalGlassSource provides plate) { content() }
         }
         if (overlay != null) {
-            CompositionLocalProvider(LocalGlassSource provides capture) { overlay() }
+            CompositionLocalProvider(LocalGlassSource provides dockSource) { overlay() }
         }
     }
 }
 
 @Composable
 internal fun Modifier.nativePane(
-    source: LayerBackdrop,
+    source: Backdrop,
     part: GlassPart,
     settings: GlassSettings,
     shape: Shape,

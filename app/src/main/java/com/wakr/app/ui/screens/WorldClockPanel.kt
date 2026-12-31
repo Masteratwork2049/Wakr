@@ -1,6 +1,9 @@
 package com.wakr.app.ui.screens
 
 import androidx.compose.ui.draw.drawWithCache
+import com.wakr.app.data.GlassPart
+import com.wakr.app.ui.LocalGlass
+import com.wakr.app.ui.liquid
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -681,9 +684,16 @@ private fun CityGridCard(
         val availableWidth = with(LocalDensity.current) { (maxWidth - (28f + reserved).dp).toPx() }
         val timeSize = 34.sp * minOf(1f, availableWidth / measuredWidth.coerceAtLeast(1f))
 
-        Box(Modifier.fillMaxSize().clip(shape)
-            .worldCitySurface(scheme.surface, primary, dark) { selection.value }
-            .border(.8.dp, edge.value, shape).combinedClickable(onClick = onClick,
+        val card = if (LocalGlass.current.applies(GlassPart.WORLD)) {
+            Modifier.liquid(GlassPart.WORLD, shape, scheme.surfaceContainer)
+                .drawBehind { drawRect(primary.copy(alpha = selection.value * .12f)) }
+                .then(if (selected) Modifier.border(1.dp, edge.value, shape) else Modifier)
+        } else {
+            Modifier.worldCitySurface(scheme.surface, primary, dark) { selection.value }
+                .border(.8.dp, edge.value, shape)
+        }
+        Box(Modifier.fillMaxSize().clip(shape).then(card)
+            .combinedClickable(onClick = onClick,
                 onLongClick = onLongClick, onLongClickLabel = "Select location for deletion", hapticFeedbackEnabled = false)
             .semantics {
                 this.selected = selected
