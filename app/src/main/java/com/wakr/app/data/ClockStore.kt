@@ -314,6 +314,8 @@ internal fun Preferences.toSettings() = ClockSettings(
     ),
     theme = ThemeSettings(
         glass = GlassSettings(
+            preset = GlassPreset.entries.firstOrNull { it.key == this[stringPreferencesKey("glassPreset")] }
+                ?: GlassPreset.LIGHT,
             enabled = this[booleanPreferencesKey("liquidGlass")] ?: false,
             tint = (this[intPreferencesKey("glassTint")] ?: GlassSettings().tint).coerceIn(0, 100),
             frost = (this[intPreferencesKey("glassFrost")] ?: GlassSettings().frost).coerceIn(0, 100),
@@ -355,6 +357,7 @@ internal fun androidx.datastore.preferences.core.MutablePreferences.writeSetting
         this[stringPreferencesKey("timerName$i")] = s.timers.names.getOrNull(i).orEmpty().trim().take(30)
     }
     this[booleanPreferencesKey("liquidGlass")] = s.theme.glass.enabled
+    this[stringPreferencesKey("glassPreset")] = s.theme.glass.preset.key
     this[intPreferencesKey("glassTint")] = s.theme.glass.tint.coerceIn(0, 100)
     this[intPreferencesKey("glassFrost")] = s.theme.glass.frost.coerceIn(0, 100)
     this[androidx.datastore.preferences.core.stringSetPreferencesKey("glassOff")] = s.theme.glass.disabled

@@ -27,8 +27,8 @@ import com.wakr.app.ui.theme.LocalWakrMotion
 
 internal val LocalGlass = compositionLocalOf { GlassSettings() }
 
-/** Use Backdrop for large panes. Small keys and separate dialog windows use a
- * cached satin finish, with no capture per key, switch thumb or text glyph. */
+/** Light retains the previous control finish. Liquid Glass also refracts the
+ * controls, overlays and menu windows, with no effect in disabled sections. */
 @Composable
 internal fun Modifier.liquid(
     part: GlassPart,
@@ -40,6 +40,13 @@ internal fun Modifier.liquid(
 ): Modifier {
     val glass = LocalGlass.current
     if (!glass.applies(part)) return if (classic == null) this else background(classic, shape)
+    val panel = part == GlassPart.DIALOG || part == GlassPart.SHEET
+    if (fullGlass(part) && (part == GlassPart.CONTROLS || part == GlassPart.LABEL || panel ||
+            part == GlassPart.ADD || (part == GlassPart.DOCK && bright))) {
+        return controlLens(controlSource(separateWindow = panel), shape, base,
+            solid = bright || edgeOnly, panel = panel,
+            interactive = part != GlassPart.LABEL && part != GlassPart.DOCK && !panel)
+    }
     val source = LocalGlassSource.current
     val large = when (part) {
         GlassPart.DOCK -> !bright // The moving selection sits on the dock.
@@ -50,7 +57,6 @@ internal fun Modifier.liquid(
     if (large && source != null) return nativePane(source, part, glass, shape, base, edgeOnly)
     val accent = MaterialTheme.colorScheme.primary
     return drawWithCache {
-        val panel = part == GlassPart.DIALOG || part == GlassPart.SHEET
         val frost = glass.frost / 100f
         val tint = if (bright || part == GlassPart.INACTIVE) 0f else glass.tint / 100f
         val ink = lerp(base.copy(alpha = 1f), accent, tint * .09f)
@@ -90,7 +96,11 @@ internal fun WakrSwitch(
     enabled: Boolean = true,
     colors: SwitchColors = SwitchDefaults.colors(),
 ) {
-    if (!LocalGlass.current.applies(GlassPart.CONTROLS)) {
+    if (enabled && fullGlass(GlassPart.CONTROLS)) {
+        LiquidSwitch(checked, onCheckedChange, modifier)
+        return
+    }
+    if (!enabled || !LocalGlass.current.applies(GlassPart.CONTROLS)) {
         Switch(checked, onCheckedChange, modifier = modifier, enabled = enabled, colors = colors)
         return
     }
@@ -121,6 +131,10 @@ internal fun WakrSlider(
     range: ClosedFloatingPointRange<Float>, label: String, steps: Int = 0,
 ) {
     val modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
+    if (fullGlass(GlassPart.CONTROLS)) {
+        LiquidSlider(value, onValueChange, onValueChangeFinished, range, steps, modifier)
+        return
+    }
     if (!LocalGlass.current.applies(GlassPart.CONTROLS)) {
         Slider(value, onValueChange, modifier = modifier, valueRange = range,
             onValueChangeFinished = onValueChangeFinished, steps = steps)
@@ -189,7 +203,7 @@ internal fun WakrButton(
 ) {
     val glass = enabled && LocalGlass.current.applies(GlassPart.CONTROLS)
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = if (fullGlass(GlassPart.CONTROLS)) false else source.collectIsPressedAsState().value
     val stretch = animateFloatAsState(if (pressed && glass) .965f else 1f,
         tween(LocalWakrMotion.current.duration(115)), label = "Key contact")
     val surface = if (!glass) modifier else modifier.graphicsLayer {
@@ -220,6 +234,15 @@ internal fun WakrChip(
     selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (fullGlass(GlassPart.CONTROLS)) {
+        val c = MaterialTheme.colorScheme
+        FilterChip(selected, onClick, label, modifier = modifier.liquid(GlassPart.CONTROLS,
+            CircleShape, if (selected) c.secondaryContainer else c.surfaceContainer, bright = selected),
+            shape = CircleShape, border = null, colors = FilterChipDefaults.filterChipColors(
+                containerColor = Color.Transparent, selectedContainerColor = Color.Transparent,
+                labelColor = c.onSurface, selectedLabelColor = c.onSecondaryContainer))
+        return
+    }
     val shape = FilterChipDefaults.shape
     FilterChip(selected, onClick, label, modifier = modifier.liquid(GlassPart.CONTROLS,
         shape, edgeOnly = selected), shape = shape,
@@ -276,6 +299,11 @@ internal fun WakrFilledIcon(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    FilledIconButton(onClick = onClick, modifier = modifier.liquid(GlassPart.CONTROLS, edgeOnly = true),
+    if (enabled && fullGlass(GlassPart.CONTROLS)) {
+        val c = MaterialTheme.colorScheme
+        FilledIconButton(onClick, modifier.liquid(GlassPart.CONTROLS, base = c.primary, bright = true),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Transparent,
+                contentColor = c.onPrimary), content = content)
+    } else FilledIconButton(onClick = onClick, modifier = modifier.liquid(GlassPart.CONTROLS, edgeOnly = true),
         enabled = enabled, content = content)
 }

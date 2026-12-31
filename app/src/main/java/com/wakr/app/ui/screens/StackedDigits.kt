@@ -35,6 +35,8 @@ import com.wakr.app.ui.theme.ClockFace
 import com.wakr.app.ui.blueGlow
 import com.wakr.app.ui.glass
 import com.wakr.app.ui.luminousElasticClickable
+import com.wakr.app.ui.fullGlass
+import com.wakr.app.data.GlassPart
 import com.wakr.app.ui.theme.Numerals
 
 /**
@@ -190,13 +192,14 @@ fun WidePill(
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .height(height)
             .luminousElasticClickable(
+                lensPart = GlassPart.CONTROLS,
                 shape = CircleShape,
                 showGlow = glow && !com.wakr.app.ui.LocalGlass.current.enabled,
                 maxStretchPercent = 0.09f,
                 maxTranslateDp = 2.4.dp,
                 onClick = onClick,
             )
-            .clip(CircleShape)
+            .then(if (fullGlass(GlassPart.CONTROLS)) Modifier else Modifier.clip(CircleShape))
             .glass(
                 CircleShape,
                 if (outlined) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .94f)

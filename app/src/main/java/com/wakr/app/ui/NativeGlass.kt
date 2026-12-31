@@ -93,10 +93,10 @@ internal fun GlassStage(
         Box(if (capture != null) Modifier.layerBackdrop(capture).graphicsLayer { } else Modifier) {
             val backing = if (plate != null) Modifier.layerBackdrop(plate) else Modifier
             Spacer(Modifier.matchParentSize().then(backing))
-            CompositionLocalProvider(LocalGlassSource provides plate) { content() }
+            CompositionLocalProvider(LocalGlassSource provides plate, LocalGlassWindow provides LocalView.current) { content() }
         }
         if (overlay != null) {
-            CompositionLocalProvider(LocalGlassSource provides dockSource) { overlay() }
+            CompositionLocalProvider(LocalGlassSource provides dockSource, LocalGlassWindow provides LocalView.current) { overlay() }
         }
     }
 }

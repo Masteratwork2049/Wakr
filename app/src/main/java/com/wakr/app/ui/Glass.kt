@@ -198,7 +198,15 @@ fun Modifier.luminousElasticClickable(
     showGlow: Boolean = true,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    lensPart: GlassPart? = null,
 ): Modifier {
+    // Native controls already lift on contact. Avoid an opposing shrink and
+    // three independent position springs on every keypad press.
+    if (lensPart != null && fullGlass(lensPart)) {
+        return if (onClick == null) this else combinedClickable(
+            enabled = enabled, interactionSource = remember { MutableInteractionSource() },
+            indication = null, onClick = onClick, onLongClick = onLongClick)
+    }
     val reduced = com.wakr.app.ui.theme.LocalWakrMotion.current == com.wakr.app.data.WakrMotion.REDUCED
     if (reduced) return if (onClick == null) this else combinedClickable(
         enabled = enabled, onClick = onClick, onLongClick = onLongClick)

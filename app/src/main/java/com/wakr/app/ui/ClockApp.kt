@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 
 
 import android.Manifest
@@ -488,6 +489,17 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
           GlassBackdrop(Modifier.fillMaxSize()) {
             val pagerState = rememberPagerState(initialPage = activeTab.ordinal, pageCount = { Tab.entries.size })
             val jumpOffset = remember { Animatable(0f) }
+            // Wait until first draw and onboarding settle. Keep at most one
+            // neighbouring page on each side and leave its frame tickers asleep.
+            var neighbours by remember { mutableIntStateOf(0) }
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.isScrollInProgress }.collectLatest { moving ->
+                    if (!moving && neighbours == 0) {
+                        kotlinx.coroutines.delay(600L)
+                        neighbours = 1
+                    }
+                }
+            }
             var pagerNavigationTarget by remember { mutableStateOf<Int?>(null) }
             var pagerNavigationRequest by remember { mutableIntStateOf(0) }
             LaunchedEffect(activeTab, pagerNavigationRequest) {
@@ -651,6 +663,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
             GlassStage(Modifier.fillMaxSize(), content = {
                 HorizontalPager(
                     state = pagerState,
+                    beyondViewportPageCount = neighbours,
                     key = { Tab.entries[it].key },
                     userScrollEnabled = !showSettings && !showAddCitySheet && !showNewAlarmPicker && editing == null &&
                         alarmSelectionCount == 0 && worldPresentation.deletionSelection.value.isEmpty(),
@@ -668,9 +681,12 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         pagerState.currentPage + pagerState.currentPageOffsetFraction
                     },
                     onSelect = {
-                        pagerNavigationTarget = it.ordinal
-                        pagerNavigationRequest++
-                        tab = it
+                        if (it != activeTab || pagerState.isScrollInProgress ||
+                            pagerState.currentPage != it.ordinal) {
+                            pagerNavigationTarget = it.ordinal
+                            pagerNavigationRequest++
+                            tab = it
+                        }
                     },
                     // Timer and Stopwatch retain their existing in-content actions.
                     showAdd = dockTab == Tab.ALARMS || dockTab == Tab.WORLD,
@@ -771,7 +787,12 @@ internal fun AlarmLayoutPill(visible: Boolean, layout: AlarmLayout, onSelect: (A
         ) {
             AlarmLayout.entries.forEach { choice ->
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(choice.label) },
+                    modifier = if (fullGlass(com.wakr.app.data.GlassPart.DIALOG)) {
+                        Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            .controlLens(controlSource(separateWindow = true),
+                                androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                    } else Modifier,
+                    text = { Text(choice.label, color = MaterialTheme.colorScheme.onSurface) },
                     leadingIcon = { Icon(iconFor(choice), null) },
                     trailingIcon = { WakrRadio(selected = choice == layout, onClick = null) },
                     onClick = { expanded = false; onSelect(choice) })

@@ -237,8 +237,8 @@ fun SettingsScreen(
         ) { category ->
             if (category == SettingsCategory.APPEARANCE) SettingsCard(title = "Appearance") {
                 StylePreview(Modifier.padding(horizontal = 12.dp))
-                SurfaceSelector(settings.theme.glass, setEnabled = { value ->
-                    onChange { it.copy(theme = it.theme.copy(glass = it.theme.glass.copy(enabled = value))) }
+                SurfaceSelector(settings.theme.glass, choose = { value ->
+                    onChange { it.copy(theme = it.theme.copy(glass = it.theme.glass.choose(value))) }
                 }, customize = { customizing = true })
                 SettingsDivider()
                 SettingsNavigateRow(

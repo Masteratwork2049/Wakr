@@ -104,76 +104,80 @@ fun ClockDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FAB_GAP),
         ) {
-            Box(
-                modifier = Modifier
-                    .width(dockWidth)
-                    .height(DOCK_HEIGHT)
-                    .graphicsLayer { translationX = dockShift.toPx() }
-                    .luminousElasticClickable(
-                        showGlow = enableGlow,
-                        shape = RoundedCornerShape(DOCK_HEIGHT / 2),
-                        maxStretchPercent = 0.06f,
-                        maxTranslateDp = 1.8.dp,
-                    )
-                    .glass(
-                        RoundedCornerShape(DOCK_HEIGHT / 2),
-                        dockTint,
-                        .88f,
-                        shadowElevation = if (enableGlow) 18.dp else 0.dp,
-                        part = GlassPart.DOCK,
-                    )
-                    .then(if (enableGlow) Modifier.blueGlow(RoundedCornerShape(DOCK_HEIGHT / 2)) else Modifier),
-                contentAlignment = Alignment.Center,
+            MagnifyingDock(
+                modifier = Modifier.width(dockWidth).height(DOCK_HEIGHT)
+                    .graphicsLayer { translationX = dockShift.toPx() },
+                tabs = destinations, select = onSelect,
             ) {
-                val edgePadding = ((dockWidth - minTabWidth) / 2).coerceIn(0.dp, 8.dp)
-                BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = edgePadding)) {
-                    val selectedIndex = destinations.indexOf(selected).coerceAtLeast(0)
-                    val itemWidth = maxWidth / destinations.size
-                    val indicatorSize = minOf(50.dp, (itemWidth - 4.dp).coerceAtLeast(28.dp))
-                    val selectedOffset = if (pagePosition == null) animateDpAsState(
-                        targetValue = itemWidth * selectedIndex + (itemWidth - indicatorSize) / 2,
-                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 600f),
-                        label = "dockIndicator",
-                    ) else null
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                // Read continuous pager progress during placement, not
-                                // composition. No extra spring trails the user's finger.
-                                val position = pagePosition?.invoke()?.coerceIn(0f, destinations.lastIndex.toFloat())
-                                val x = if (position == null) selectedOffset!!.value
-                                    else itemWidth * position + (itemWidth - indicatorSize) / 2
-                                IntOffset(x.roundToPx(), ((DOCK_HEIGHT - indicatorSize) / 2).roundToPx())
-                            }
-                            .size(indicatorSize)
-                            .graphicsLayer {
-                                if (liquidDock && motion != com.wakr.app.data.WakrMotion.REDUCED) {
-                                    val fraction = (pagePosition?.invoke() ?: 0f) % 1f
-                                    val travel = 4f * fraction * (1f - fraction)
-                                    scaleX = 1f + .13f * travel
-                                    scaleY = 1f - .06f * travel
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .luminousElasticClickable(
+                            lensPart = GlassPart.DOCK,
+                            showGlow = enableGlow,
+                            shape = RoundedCornerShape(DOCK_HEIGHT / 2),
+                            maxStretchPercent = 0.06f,
+                            maxTranslateDp = 1.8.dp,
+                        )
+                        .glass(
+                            RoundedCornerShape(DOCK_HEIGHT / 2),
+                            dockTint,
+                            .88f,
+                            shadowElevation = if (enableGlow) 18.dp else 0.dp,
+                            part = GlassPart.DOCK,
+                        )
+                        .then(if (enableGlow) Modifier.blueGlow(RoundedCornerShape(DOCK_HEIGHT / 2)) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val edgePadding = ((dockWidth - minTabWidth) / 2).coerceIn(0.dp, 8.dp)
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = edgePadding)) {
+                        val selectedIndex = destinations.indexOf(selected).coerceAtLeast(0)
+                        val itemWidth = maxWidth / destinations.size
+                        val indicatorSize = minOf(50.dp, (itemWidth - 4.dp).coerceAtLeast(28.dp))
+                        val selectedOffset = if (pagePosition == null) animateDpAsState(
+                            targetValue = itemWidth * selectedIndex + (itemWidth - indicatorSize) / 2,
+                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 600f),
+                            label = "dockIndicator",
+                        ) else null
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    // Read continuous pager progress during placement, not
+                                    // composition. No extra spring trails the user's finger.
+                                    val position = pagePosition?.invoke()?.coerceIn(0f, destinations.lastIndex.toFloat())
+                                    val x = if (position == null) selectedOffset!!.value
+                                        else itemWidth * position + (itemWidth - indicatorSize) / 2
+                                    IntOffset(x.roundToPx(), ((DOCK_HEIGHT - indicatorSize) / 2).roundToPx())
                                 }
+                                .size(indicatorSize)
+                                .graphicsLayer {
+                                    if (liquidDock && motion != com.wakr.app.data.WakrMotion.REDUCED) {
+                                        val fraction = (pagePosition?.invoke() ?: 0f) % 1f
+                                        val travel = 4f * fraction * (1f - fraction)
+                                        scaleX = 1f + .13f * travel
+                                        scaleY = 1f - .06f * travel
+                                    }
+                                }
+                                .clip(CircleShape)
+                                .liquid(GlassPart.DOCK, CircleShape, MaterialTheme.colorScheme.primary,
+                                    classic = MaterialTheme.colorScheme.primaryContainer, bright = true),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            destinations.forEach { d ->
+                                DockItem(
+                                    tab = d,
+                                    selected = d == selected,
+                                    iconColor = when {
+                                        d != selected -> MaterialTheme.colorScheme.onSurface
+                                        liquidDock -> MaterialTheme.colorScheme.onPrimary
+                                        else -> MaterialTheme.colorScheme.primary
+                                    },
+                                    onClick = { onSelect(d) },
+                                )
                             }
-                            .clip(CircleShape)
-                            .liquid(GlassPart.DOCK, CircleShape, MaterialTheme.colorScheme.primary,
-                                classic = MaterialTheme.colorScheme.primaryContainer, bright = true),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        destinations.forEach { d ->
-                            DockItem(
-                                tab = d,
-                                selected = d == selected,
-                                iconColor = when {
-                                    d != selected -> MaterialTheme.colorScheme.onSurface
-                                    liquidDock -> MaterialTheme.colorScheme.onPrimary
-                                    else -> MaterialTheme.colorScheme.primary
-                                },
-                                onClick = { onSelect(d) },
-                            )
                         }
                     }
                 }
@@ -188,6 +192,7 @@ fun ClockDock(
                         scaleY = addScale
                     }
                     .luminousElasticClickable(
+                        lensPart = GlassPart.ADD,
                         showGlow = enableGlow,
                         enabled = showAdd,
                         shape = CircleShape,
@@ -196,7 +201,7 @@ fun ClockDock(
                         onClick = onAdd,
                         onLongClick = onAddLongPress,
                     )
-                    .clip(CircleShape)
+                    .then(if (fullGlass(GlassPart.ADD)) Modifier else Modifier.clip(CircleShape))
                     .glass(
                         CircleShape,
                         MaterialTheme.colorScheme.primary,

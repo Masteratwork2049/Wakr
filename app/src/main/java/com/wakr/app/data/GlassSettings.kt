@@ -15,13 +15,21 @@ enum class GlassPart(val key: String, val title: String) {
     WORLD("world", "World clock cards"),
 }
 
+// Old installations had a single, lighter glass renderer. Classic keeps the last preset.
+enum class GlassPreset(val key: String) { LIGHT("light"), LIQUID("liquid") }
+
 data class GlassSettings(
     val enabled: Boolean = false,
     val tint: Int = 32,
     val frost: Int = 55,
     val disabled: Set<String> = emptySet(),
+    val preset: GlassPreset = GlassPreset.LIGHT,
 ) {
     fun applies(part: GlassPart) = enabled && part.key !in disabled
+
+    fun full(part: GlassPart) = preset == GlassPreset.LIQUID && applies(part)
+
+    fun choose(value: GlassPreset?) = copy(enabled = value != null, preset = value ?: preset)
 
     fun withPart(part: GlassPart, on: Boolean) =
         copy(disabled = if (on) disabled - part.key else disabled + part.key)

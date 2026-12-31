@@ -64,7 +64,7 @@ android {
         create("preview") {
             initWith(getByName("release"))
             // Test side by side with production and debug, even when CI signs with a fresh key.
-            applicationIdSuffix = ".nativeglass"
+            applicationIdSuffix = ".glasspresets"
             versionNameSuffix = "-preview.2"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")

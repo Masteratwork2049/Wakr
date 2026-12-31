@@ -6,6 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import com.wakr.app.data.GlassPreset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -72,18 +75,53 @@ internal fun StylePreview(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun SurfaceSelector(glass: GlassSettings, setEnabled: (Boolean) -> Unit, customize: () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("Surface style", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WakrChip(!glass.enabled, { setEnabled(false) }, { Text("Classic") })
-            WakrChip(glass.enabled, { setEnabled(true) }, { Text("Liquid Glass") })
+internal fun SurfaceSelector(glass: GlassSettings, choose: (GlassPreset?) -> Unit, customize: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val selection = glass.preset.takeIf { glass.enabled }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 20.dp, bottom = 8.dp)) {
+        Text("Surface style", color = c.onSurface, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(12.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stack = maxWidth < 256.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val shape = if (stack) RoundedCornerShape(24.dp) else CircleShape
+            val track = Modifier.fillMaxWidth().selectableGroup()
+                .background(c.surfaceContainerHighest.copy(alpha = .65f), shape).padding(4.dp)
+            val option: @Composable (GlassPreset?, String, Modifier) -> Unit = { preset, title, layout ->
+                val active = preset == selection
+                val face = if (!active) Modifier else if (glass.full(GlassPart.CONTROLS))
+                    Modifier.liquid(GlassPart.CONTROLS, CircleShape, c.primaryContainer, bright = true)
+                else Modifier.background(c.primaryContainer, CircleShape)
+                Box(layout.heightIn(min = 48.dp).then(face).clip(CircleShape)
+                    .selectable(active, role = Role.RadioButton, onClick = { if (!active) choose(preset) })
+                    .padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Text(title, color = if (active) c.onPrimaryContainer else c.onSurface,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (stack) {
+                Column(track) {
+                    option(null, "Classic", Modifier.fillMaxWidth())
+                    option(GlassPreset.LIGHT, "Light", Modifier.fillMaxWidth())
+                    option(GlassPreset.LIQUID, "Liquid Glass", Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(track, verticalAlignment = Alignment.CenterVertically) {
+                    option(null, "Classic", Modifier.weight(.95f))
+                    option(GlassPreset.LIGHT, "Light", Modifier.weight(.80f))
+                    option(GlassPreset.LIQUID, "Liquid Glass", Modifier.weight(1.35f))
+                }
+            }
         }
-        androidx.compose.animation.AnimatedVisibility(glass.enabled) {
-            WakrTonalButton(onClick = customize, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Tune, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Customize glass")
+        if (glass.enabled) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp))
+                .clickable(role = Role.Button, onClick = customize).padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.Tune, null, tint = c.primary)
+                Text("Customize glass", Modifier.weight(1f), color = c.onSurface,
+                    style = MaterialTheme.typography.titleMedium)
+                Icon(Icons.Outlined.ChevronRight, null, tint = c.onSurfaceVariant)
             }
         }
     }
@@ -101,6 +139,14 @@ internal fun GlassPreferences(
     val c = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
         .padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(if (saved.preset == GlassPreset.LIQUID) "Liquid Glass" else "Light",
+            style = MaterialTheme.typography.titleLarge, color = c.onSurface)
+        Text(when {
+            android.os.Build.VERSION.SDK_INT < 31 -> "This device uses a matte finish."
+            android.os.Build.VERSION.SDK_INT < 33 -> "This version of Android supports blur without refraction."
+            saved.preset == GlassPreset.LIQUID -> "Hold a key to lift it. Slide across the dock to preview a tab."
+            else -> "Glass on large surfaces with a softer finish on controls."
+        }, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
         CompositionLocalProvider(LocalGlass provides saved.copy(tint = tint.roundToInt(), frost = frost.roundToInt())) {
             StylePreview()
         }
@@ -132,7 +178,7 @@ internal fun GlassPreferences(
                 }
             }
         }
-        WakrTextButton(onClick = { change { GlassSettings(enabled = true) } }, modifier = Modifier.fillMaxWidth()) {
+        WakrTextButton(onClick = { change { GlassSettings(enabled = true, preset = it.preset) } }, modifier = Modifier.fillMaxWidth()) {
             Text("Reset glass settings")
         }
     }

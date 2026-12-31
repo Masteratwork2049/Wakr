@@ -72,6 +72,8 @@ import com.wakr.app.ui.featheredVerticalViewport
 import com.wakr.app.data.formatPresetLabel
 import com.wakr.app.ui.glass
 import com.wakr.app.ui.luminousElasticClickable
+import com.wakr.app.ui.fullGlass
+import com.wakr.app.data.GlassPart
 import com.wakr.app.ui.responsive.LocalAppWindowSizeInfo
 import com.wakr.app.ui.responsive.TwoPaneLayout
 import com.wakr.app.ui.responsive.ScrollPane
@@ -80,7 +82,6 @@ import com.wakr.app.ui.theme.ClockFace
 import com.wakr.app.ui.theme.Numerals
 import kotlinx.coroutines.delay
 import java.time.Duration
-import kotlin.math.sin
 
 @Composable
 internal fun TimersScreen(
@@ -189,27 +190,28 @@ private fun UpwardSetupDigitCell(
     var oldChar by remember { mutableStateOf<Char?>(null) }
     var newChar by remember { mutableStateOf(char) }
     val animProgress = remember { Animatable(1f) }
+    val motion = com.wakr.app.ui.theme.LocalWakrMotion.current
 
     LaunchedEffect(char) {
         if (char != newChar) {
             if (staggerDelayMs > 0) {
-                delay(staggerDelayMs.toLong())
+                delay(motion.duration(staggerDelayMs).toLong())
             }
             oldChar = newChar
             newChar = char
             animProgress.snapTo(0f)
             animProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = motion.duration(285), easing = FastOutSlowInEasing),
             )
         }
     }
 
-    val progress = animProgress.value
+    val moving by remember { androidx.compose.runtime.derivedStateOf { animProgress.value < 1f } }
     val density = LocalDensity.current
     val totalBoxHeight = capHeight + extraHeight
     val heightPx = with(density) { totalBoxHeight.toPx() }
-    val isAnimating = progress < 1f && oldChar != null && oldChar != newChar
+    val isAnimating = moving && oldChar != null && oldChar != newChar
 
     Box(
         modifier = Modifier
@@ -227,16 +229,13 @@ private fun UpwardSetupDigitCell(
             )
         } else {
             // Keep the rolling motion without rendering a blurred copy of each glyph.
-            if (progress < 1f && oldChar != null && oldChar != newChar && oldChar != ':') {
-                val outgoingY = -progress * heightPx
-                val outgoingAlpha = (1f - progress * 1.2f).coerceIn(0f, 1f)
-
+            if (isAnimating && oldChar != ':') {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            translationY = outgoingY
-                            alpha = outgoingAlpha
+                            translationY = -animProgress.value * heightPx
+                            alpha = (1f - animProgress.value * 1.2f).coerceIn(0f, 1f)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -253,32 +252,19 @@ private fun UpwardSetupDigitCell(
                 }
             }
 
-            // Incoming digit: moves UPWARDS with extended 18dp overshoot (Phase 1: 0ms..200ms UP; Phase 2: 200ms..480ms DOWN)
-            val overshootPx = with(density) { 18.dp.toPx() } // Extended vertical overshoot (18dp)
-            val incomingY = if (oldChar != null && oldChar != newChar) {
-                if (progress < 0.42f) {
-                    // Phase 1 (0ms -> 200ms): Travels UPWARDS from +heightPx past 0 to -18dp
-                    val p1 = progress / 0.42f
-                    heightPx - p1 * (heightPx + overshootPx)
-                } else {
-                    // Phase 2 (200ms -> 480ms): Settles smoothly and deliberately DOWNWARDS from -18dp to exact 0
-                    val p2 = (progress - 0.42f) / 0.58f
-                    -overshootPx * (1f + sin((p2 + 0.5f) * Math.PI.toFloat())) / 2f
-                }
-            } else {
-                0f
-            }
-
-            val incomingAlpha = (progress * 1.4f).coerceIn(0f, 1f)
-
+            // Keep the same glyph display list throughout the roll.
+            val overshoot = with(density) { 6.dp.toPx() }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationY = incomingY
-                        alpha = incomingAlpha
-                        scaleX = 1f
-                        scaleY = 1f
+                        val t = animProgress.value
+                        translationY = if (t < .68f) {
+                            heightPx - (heightPx + overshoot) * t / .68f
+                        } else {
+                            -overshoot * (1f - t) / .32f
+                        }
+                        alpha = (t * 1.6f).coerceIn(0f, 1f)
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -332,7 +318,7 @@ private fun TickerTimerReadout(
             ) {
                 text.forEachIndexed { index, char ->
                     val staggerIndex = if (rollDirection == TimerRollDirection.UP) index else (text.length - 1 - index).coerceAtLeast(0)
-                    val staggerDelayMs = if (enableStagger) (staggerIndex * 38) else 0
+                    val staggerDelayMs = if (enableStagger) (staggerIndex * 16) else 0
 
                     if (rollDirection == TimerRollDirection.UP) {
                         UpwardSetupDigitCell(
@@ -381,7 +367,7 @@ private fun TickerTimerReadout(
             ) {
                 text.forEachIndexed { index, char ->
                     val staggerIndex = if (rollDirection == TimerRollDirection.UP) index else (text.length - 1 - index).coerceAtLeast(0)
-                    val staggerDelayMs = if (enableStagger) (staggerIndex * 38) else 0
+                    val staggerDelayMs = if (enableStagger) (staggerIndex * 16) else 0
 
                     if (rollDirection == TimerRollDirection.UP) {
                         UpwardSetupDigitCell(
@@ -735,11 +721,12 @@ private fun PresetButton(seconds: Int, name: String, onClick: () -> Unit, onLong
         modifier = Modifier
             .fillMaxWidth()
             .height(if (compact) 48.dp else 54.dp)
-            .luminousElasticClickable(shape = presetShape, onClick = onClick, onLongClick = onLongClick)
-            .clip(presetShape)
+            .luminousElasticClickable(lensPart = GlassPart.CONTROLS, shape = presetShape, onClick = onClick, onLongClick = onLongClick)
+            .then(if (fullGlass(GlassPart.CONTROLS)) Modifier else Modifier.clip(presetShape))
             .liquid(com.wakr.app.data.GlassPart.CONTROLS, presetShape, MaterialTheme.colorScheme.primaryContainer,
                 classic = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .92f))
-            .border(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = .28f), presetShape),
+            .then(if (fullGlass(GlassPart.CONTROLS)) Modifier else
+                Modifier.border(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = .28f), presetShape)),
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -826,11 +813,12 @@ private fun KeyBox(
             .height(height)
             .padding(2.dp)
             .luminousElasticClickable(
+                lensPart = GlassPart.CONTROLS,
                 shape = buttonShape,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .clip(buttonShape)
+            .then(if (fullGlass(GlassPart.CONTROLS)) Modifier else Modifier.clip(buttonShape))
             .glass(buttonShape, container.copy(alpha = .88f), .84f, shadowElevation = 0.dp)
             .clearAndSetSemantics { contentDescription = label },
         contentAlignment = Alignment.Center,
