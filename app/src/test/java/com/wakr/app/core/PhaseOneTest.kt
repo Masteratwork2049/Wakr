@@ -14,9 +14,9 @@ import org.junit.Test
 
 class PhaseOneTest {
     private val local = ZonedDateTime.parse("2026-12-31T06:00:00+05:30[Asia/Kolkata]")
-    private val days = DayOfWeek.entries.toList()
+    private val weekOrder = DayOfWeek.entries.toList()
     private val alarm = Alarm(7, LocalTime.of(7, 15), label = "College")
-    private fun Alarm.info() = present(local, days, Locale.US)
+    private fun Alarm.info() = present(local, weekOrder, Locale.US)
 
     @Test fun firstInstallGetsFirstLightAndAmoled() {
         val t = mutablePreferencesOf().toSettings().theme
@@ -50,11 +50,11 @@ class PhaseOneTest {
     }
 
     @Test fun friendlySchedulesAndCustomWeekOrder() {
-        assertEquals("Weekdays", alarm.copy(days = days.take(5).toSet()).info().repeat)
-        assertEquals("Every day", alarm.copy(days = days.toSet()).info().repeat)
-        assertEquals("Weekends", alarm.copy(days = days.takeLast(2).toSet()).info().repeat)
-        assertEquals("Sun, Mon", alarm.copy(days = setOf(days.first(), days.last()))
-            .present(local, days.reversed(), Locale.US).repeat)
+        assertEquals("Weekdays", alarm.copy(days = weekOrder.take(5).toSet()).info().repeat)
+        assertEquals("Every day", alarm.copy(days = weekOrder.toSet()).info().repeat)
+        assertEquals("Weekends", alarm.copy(days = weekOrder.takeLast(2).toSet()).info().repeat)
+        assertEquals("Sun, Mon", alarm.copy(days = setOf(weekOrder.first(), weekOrder.last()))
+            .present(local, weekOrder.reversed(), Locale.US).repeat)
     }
 
     @Test fun dateLabelsUseActualNextOccurrence() {
@@ -66,11 +66,11 @@ class PhaseOneTest {
     }
 
     @Test fun changedOnceStatusExpiresWithOccurrence() {
-        val recurring = alarm.copy(days = days.toSet())
+        val recurring = alarm.copy(days = weekOrder.toSet())
         val due = recurring.nextFire(local)!!.toInstant().toEpochMilli()
         val changed = recurring.changeOnce(due, LocalTime.of(8, 45), local)!!
         assertEquals("Changed once", changed.info().status)
-        assertNull(changed.present(local.plusDays(1), days, Locale.US).status)
+        assertNull(changed.present(local.plusDays(1), weekOrder, Locale.US).status)
     }
 
     @Test fun displayedMissionCountReflectsExecutionMode() {
