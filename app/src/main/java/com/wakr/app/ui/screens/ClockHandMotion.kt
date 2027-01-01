@@ -15,8 +15,8 @@ internal data class ClockHandMotion(
 ) {
     fun anglesAt(millis: Long): Pair<Float, Float> {
         val target = clockAngles(previewInstant(millis, previewSteps), zone)
-        val progress = if (durationMillis <= 0L) 1f else
-            ((millis - startedAt).toFloat() / durationMillis).coerceIn(0f, 1f)
+        if (durationMillis <= 0L || millis - startedAt >= durationMillis) return target
+        val progress = ((millis - startedAt).toFloat() / durationMillis).coerceIn(0f, 1f)
         val remaining = 1f - settling.transform(progress)
         return target.first + hourCorrection * remaining to target.second + minuteCorrection * remaining
     }

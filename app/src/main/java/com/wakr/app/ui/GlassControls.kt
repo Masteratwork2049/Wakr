@@ -51,14 +51,16 @@ internal fun controlSource(separateWindow: Boolean = false): Backdrop {
     val scheme = MaterialTheme.colorScheme
     // A retained window-local recording must observe the live palette at draw time.
     val base by rememberUpdatedState(scheme.surfaceContainer)
-    val edge by rememberUpdatedState(scheme.onSurface)
-    val accent by rememberUpdatedState(scheme.primary.copy(alpha = LocalGlass.current.tint * .0025f))
+    val edge = scheme.onSurface
+    val accent = scheme.primary.copy(alpha = LocalGlass.current.tint * .0025f)
+    // The default gradient end follows the canvas bounds. Reuse it until the palette changes.
+    val sheen by rememberUpdatedState(remember(edge, accent) {
+        Brush.linearGradient(0f to edge.copy(alpha = .11f), .32f to Color.Transparent,
+            .68f to accent, 1f to Color.Transparent)
+    })
     return rememberCanvasBackdrop {
         drawRect(base)
-        drawRect(Brush.linearGradient(
-            0f to edge.copy(alpha = .11f), .32f to Color.Transparent,
-            .68f to accent, 1f to Color.Transparent,
-            end = Offset(size.width, size.height)))
+        drawRect(sheen)
     }
 }
 
@@ -81,6 +83,7 @@ internal fun Modifier.controlLens(
     held: Boolean = false,
     interactive: Boolean = true,
     selection: State<Float>? = null,
+    animatedColor: State<Color>? = null,
 ): Modifier {
     val settings = LocalGlass.current
     val reduced = LocalWakrMotion.current == WakrMotion.REDUCED
@@ -165,7 +168,7 @@ internal fun Modifier.controlLens(
             val alpha = opacity * strength * (1f - t * if (solid || selection != null) .12f else .38f)
             if (alpha > 0f) {
                 val brush = wash
-                if (brush == null) drawRect(surface.copy(alpha = alpha))
+                if (brush == null) drawRect((animatedColor?.value ?: surface).copy(alpha = alpha))
                 else drawRect(brush, alpha = alpha)
             }
         },

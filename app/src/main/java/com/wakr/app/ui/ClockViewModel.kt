@@ -14,6 +14,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wakr.app.alarm.AlarmScheduler
+import com.wakr.app.alarm.AlarmService
 import com.wakr.app.alarm.Notifications
 import com.wakr.app.alarm.TimerRuntime
 import com.wakr.app.core.Alarm
@@ -218,8 +219,19 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         updated.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(ctx, it) }
     }
 
+    // Editing or deleting a ringing alarm can clear its occurrence without a Dismiss action.
+    // Release only that exact token so a waiting alarm is never stranded behind a removed one.
+    private suspend fun editAlarms(transform: (List<Alarm>) -> List<Alarm>): List<Alarm> {
+        val owner = AlarmService.ringing.value
+        val updated = store.updateAlarms(transform)
+        if (owner != null && updated.none { it.id == owner.first && it.ringingAt == owner.second }) {
+            AlarmService.stopOccurrence(owner.first, owner.second)
+        }
+        return updated
+    }
+
     fun toggleAlarm(id: Long) = viewModelScope.launch {
-        val next = store.updateAlarms { list -> list.map {
+        val next = editAlarms { list -> list.map {
             if (it.id == id && canChange(it)) it.copy(backupFor = null, firstRingAt = null, ringingAt = null, missedRetries = 0, pausedGlobally = false, enabled = it.pausedGlobally || !it.enabled, onceDay = null, onceMinute = null, snoozedUntilMillis = null, skippedOccurrenceMillis = null, skippedOccurrenceDate = null) else it
         } }
         next.firstOrNull { it.id == id }?.let { a ->
@@ -234,9 +246,9 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         val id = if (draft.id == 0L) store.nextId() else draft.id
         val saved = draft.copy(id = id, createdAt = if (draft.id == 0L) System.currentTimeMillis() else draft.createdAt)
         var applied: Alarm? = null
-        store.updateAlarms { current ->
+        editAlarms { current ->
             val existing = current.firstOrNull { it.id == id }
-            if (existing != null && !canChange(existing)) return@updateAlarms current
+            if (existing != null && !canChange(existing)) return@editAlarms current
             val alarm = saved.preservingDismissal(existing)
             applied = alarm
             (if (existing == null) current + alarm else current.map { if (it.id == id) alarm else it })
@@ -251,7 +263,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteAlarms(ids: Set<Long>) = viewModelScope.launch {
         val removed = mutableSetOf<Long>()
-        store.updateAlarms { alarms ->
+        editAlarms { alarms ->
             alarms.filterNot { alarm ->
                 (alarm.id in ids && canChange(alarm)).also { if (it) removed += alarm.id }
             }

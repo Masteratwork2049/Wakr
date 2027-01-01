@@ -117,9 +117,10 @@ class AlarmRingActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val sameOccurrence = intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L) ==
-            this.intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L) &&
-            intent.getLongExtra(UpcomingAlarm.AT, -1L) == this.intent.getLongExtra(UpcomingAlarm.AT, -1L)
+        val incoming = intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L) to intent.getLongExtra(UpcomingAlarm.AT, -1L)
+        if (AlarmService.ringing.value?.let { it != incoming } == true) return
+        val sameOccurrence = incoming == (this.intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L) to
+            this.intent.getLongExtra(UpcomingAlarm.AT, -1L))
         setIntent(intent)
         if (!sameOccurrence) recreate()
     }
@@ -141,9 +142,7 @@ class AlarmRingActivity : ComponentActivity() {
             )
         }
 
-        val id = intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L)
-        val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
-        val at = intent.getLongExtra(UpcomingAlarm.AT, -1L)
+        val initial = intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L) to intent.getLongExtra(UpcomingAlarm.AT, -1L)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = Unit
@@ -154,143 +153,167 @@ class AlarmRingActivity : ComponentActivity() {
                 while (!RuntimeAlarms.unlocked(applicationContext)) delay(350)
                 ClockStore(applicationContext).settings.collect { value = it }
             }
-            ClockTheme(settings.theme) {
-                var completing by remember(id, at) { mutableStateOf(false) }
-                var confirmation by remember(id, at) { mutableStateOf<RingConfirmation?>(null) }
-                val scope = rememberCoroutineScope()
-                val alarm by produceState<Alarm?>(null, id, at) {
-                    while (true) {
-                        val found = withContext(Dispatchers.IO) {
-                            RuntimeAlarms.read(applicationContext).firstOrNull { it.id == id && it.ringingAt == at }
-                        }
-                        if (found != null) value = found
-                        else if (!completing && confirmation == null) {
-                            finish()
-                            break
-                        }
-                        delay(350)
-                    }
+            // Android may update the existing notification without launching a new full-screen intent.
+            var displayed by remember { mutableStateOf(AlarmService.ringing.value ?: initial) }
+            LaunchedEffect(Unit) {
+                AlarmService.ringing.collect { owner ->
+                    if (owner != null && owner != displayed) displayed = owner
                 }
-                SideEffect { alertCanReturn = alarm != null && !completing && confirmation == null }
-                val current = alarm ?: return@ClockTheme
-                val mission = current.ringMissions.getOrNull(current.missionIndex)
-                val awaitingUnlock = mission == null && current.missionIndex < current.privateMissionCount
-                var showMission by rememberSaveable(id, at) { mutableStateOf(false) }
-                val missionStates = rememberSaveableStateHolder()
-                val muteState by AlarmService.mute.collectAsStateWithLifecycle()
-                val muteControl = timedMuteControl(current.wake, muteState?.takeIf { it.occurrence == (id to at) })
-                val canOpenMission = mission != null || awaitingUnlock
-                BackHandler(enabled = showMission && canOpenMission && !completing && confirmation == null) {
-                    showMission = false
-                }
-                val lightBars = MaterialTheme.colorScheme.surface.luminance() > .5f
+            }
+            androidx.compose.runtime.key(displayed) {
+                val (id, at) = displayed
+                val label = if (displayed == initial) intent.getStringExtra(EXTRA_LABEL).orEmpty() else ""
                 SideEffect {
-                    WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = lightBars
-                        isAppearanceLightNavigationBars = lightBars
+                    if (intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L) != id ||
+                        intent.getLongExtra(UpcomingAlarm.AT, -1L) != at) {
+                        setIntent(screenIntent(this@AlarmRingActivity, id, label, at))
                     }
                 }
-                suspend fun closeRing(actionName: String, origin: Offset, solvedMissionIndex: Int? = null) {
-                    if (completing || confirmation != null) return
-                    completing = true
-                    try {
-                        val receipt = withContext(NonCancellable + Dispatchers.IO) {
-                            finishRing(applicationContext, id, at, actionName, solvedMissionIndex)
-                        } ?: return
-                        confirmation = RingConfirmation(receipt.snoozeMinutes, origin,
-                            emergency = actionName == ClockActionReceiver.ACTION_EMERGENCY,
-                            label = current.label.ifBlank { "Alarm" },
-                            missions = if (solvedMissionIndex != null) solvedMissionIndex + 1 else 0,
-                            wakeCheckAt = receipt.wakeCheckAt, snoozedUntil = receipt.snoozedUntil)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        android.util.Log.e("AlarmRingActivity", "Unable to complete alarm action", error)
-                    } finally {
-                        completing = false
+                RingContent(settings, id, at, label)
+            }
+        }
+    }
+
+    @Composable
+    private fun RingContent(settings: ClockSettings, id: Long, at: Long, label: String) {
+        ClockTheme(settings.theme) {
+            var completing by remember(id, at) { mutableStateOf(false) }
+            var confirmation by remember(id, at) { mutableStateOf<RingConfirmation?>(null) }
+            val scope = rememberCoroutineScope()
+            val alarm by produceState<Alarm?>(null, id, at) {
+                while (true) {
+                    val found = withContext(Dispatchers.IO) {
+                        RuntimeAlarms.read(applicationContext).firstOrNull { it.id == id && it.ringingAt == at }
+                    }
+                    if (found != null) value = found
+                    else if (!completing && confirmation == null && AlarmService.ringing.value == null) {
+                        finish()
+                        break
+                    }
+                    delay(350)
+                }
+            }
+            SideEffect { alertCanReturn = alarm != null && !completing && confirmation == null }
+            val current = alarm ?: return@ClockTheme
+            val mission = current.ringMissions.getOrNull(current.missionIndex)
+            val awaitingUnlock = mission == null && current.missionIndex < current.privateMissionCount
+            var showMission by rememberSaveable(id, at) { mutableStateOf(false) }
+            val missionStates = rememberSaveableStateHolder()
+            val muteState by AlarmService.mute.collectAsStateWithLifecycle()
+            val muteControl = timedMuteControl(current.wake, muteState?.takeIf { it.occurrence == (id to at) })
+            val canOpenMission = mission != null || awaitingUnlock
+            BackHandler(enabled = showMission && canOpenMission && !completing && confirmation == null) {
+                showMission = false
+            }
+            val lightBars = MaterialTheme.colorScheme.surface.luminance() > .5f
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
+                }
+            }
+            suspend fun closeRing(actionName: String, origin: Offset, solvedMissionIndex: Int? = null) {
+                if (completing || confirmation != null) return
+                completing = true
+                try {
+                    val receipt = withContext(NonCancellable + Dispatchers.IO) {
+                        finishRing(applicationContext, id, at, actionName, solvedMissionIndex)
+                    } ?: return
+                    confirmation = RingConfirmation(receipt.snoozeMinutes, origin,
+                        emergency = actionName == ClockActionReceiver.ACTION_EMERGENCY,
+                        label = current.label.ifBlank { "Alarm" },
+                        missions = if (solvedMissionIndex != null) solvedMissionIndex + 1 else 0,
+                        wakeCheckAt = receipt.wakeCheckAt, snoozedUntil = receipt.snoozedUntil)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    android.util.Log.e("AlarmRingActivity", "Unable to complete alarm action", error)
+                } finally {
+                    completing = false
+                }
+            }
+            LaunchedEffect(current.wake.voiceAnnounceEnabled) {
+                if (current.wake.voiceAnnounceEnabled) {
+                    val attrs = window.attributes
+                    val levels = listOf(.22f, .36f, .55f, .75f, 1f)
+                    for (level in levels) {
+                        attrs.screenBrightness = level
+                        window.attributes = attrs
+                        delay(4000)
                     }
                 }
-                LaunchedEffect(current.wake.voiceAnnounceEnabled) {
-                    if (current.wake.voiceAnnounceEnabled) {
-                        val attrs = window.attributes
-                        val levels = listOf(.22f, .36f, .55f, .75f, 1f)
-                        for (level in levels) {
-                            attrs.screenBrightness = level
-                            window.attributes = attrs
-                            delay(4000)
-                        }
-                    }
-                }
-                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize()) {
-                        Box(
-                            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                                .then(if (confirmation != null) Modifier.clearAndSetSemantics {} else Modifier),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
-                                val snooze: ((Offset) -> Unit)? = if (current.canSnooze()) ({ origin ->
-                                    scope.launch { closeRing(ClockActionReceiver.ACTION_SNOOZE, origin) }
-                                }) else null
-                                val snoozeMinutes = current.snoozeMinutes(settings.alarms.snoozeMinutes)
-                                val emergency: ((Offset) -> Unit)? = if (current.wake.emergencyStopEnabled) ({ origin ->
-                                    scope.launch { closeRing(ClockActionReceiver.ACTION_EMERGENCY, origin) }
-                                }) else null
-                                val mute: () -> Unit = { scope.launch { AlarmService.toggleMute(id, at) } }
-                                val name = current.label.ifBlank { label.ifBlank { "Alarm" } }
-                                if (showMission && canOpenMission) {
-                                    val count = maxOf(current.ringMissions.size, current.privateMissionCount, 1)
-                                    val step = current.missionIndex + 1
-                                    MissionScreen(
-                                        name,
-                                        mission?.type?.title ?: "Wake-up missions",
-                                        step = step, count = count,
-                                        onBack = { if (!completing && confirmation == null) showMission = false },
-                                        actions = {
-                                            if (snooze != null) RingActionPill(
-                                                "Snooze · $snoozeMinutes min", Icons.Outlined.Snooze, onAction = snooze,
-                                            )
-                                            AlarmSoundActions(muteControl, mute, emergency)
-                                        },
-                                    ) {
-                                        if (mission == null) {
-                                            Text("Unlock the phone to continue your wake-up mission.")
-                                            WakrOutline(onClick = {
-                                                getSystemService(android.app.KeyguardManager::class.java)
-                                                    .requestDismissKeyguard(this@AlarmRingActivity, null)
-                                            }) { Text("Unlock phone") }
-                                        } else missionStates.SaveableStateProvider("mission:$id:$at:${current.missionIndex}") {
-                                            MissionChallengeWithOrigin(mission, (current.firstRingAt ?: at) xor mission.id) { origin ->
-                                                if (step == count) {
-                                                    scope.launch { closeRing(ClockActionReceiver.ACTION_DISMISS, origin, current.missionIndex) }
-                                                } else lifecycleScope.launch {
-                                                    val updated = RuntimeAlarms.update(applicationContext) { alarms -> alarms.map { candidate ->
-                                                        if (candidate.id == id && candidate.ringingAt == at &&
-                                                            candidate.missionIndex == current.missionIndex) {
-                                                            candidate.copy(missionIndex = candidate.missionIndex + 1)
-                                                        } else candidate
-                                                    } }
-                                                    updated.firstOrNull { it.id == id && it.ringingAt == at }?.let {
-                                                        RuntimeAlarms.mirror(applicationContext, it)
-                                                        AlarmService.refreshRing(id, at)
-                                                    }
+            }
+            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                            .then(if (confirmation != null) Modifier.clearAndSetSemantics {} else Modifier),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+                            val snooze: ((Offset) -> Unit)? = if (current.canSnooze()) ({ origin ->
+                                scope.launch { closeRing(ClockActionReceiver.ACTION_SNOOZE, origin) }
+                            }) else null
+                            val snoozeMinutes = current.snoozeMinutes(settings.alarms.snoozeMinutes)
+                            val emergency: ((Offset) -> Unit)? = if (current.wake.emergencyStopEnabled) ({ origin ->
+                                scope.launch { closeRing(ClockActionReceiver.ACTION_EMERGENCY, origin) }
+                            }) else null
+                            val mute: () -> Unit = { scope.launch { AlarmService.toggleMute(id, at) } }
+                            val name = current.label.ifBlank { label.ifBlank { "Alarm" } }
+                            if (showMission && canOpenMission) {
+                                val count = maxOf(current.ringMissions.size, current.privateMissionCount, 1)
+                                val step = current.missionIndex + 1
+                                MissionScreen(
+                                    name,
+                                    mission?.type?.title ?: "Wake-up missions",
+                                    step = step, count = count,
+                                    onBack = { if (!completing && confirmation == null) showMission = false },
+                                    actions = {
+                                        if (snooze != null) RingActionPill(
+                                            "Snooze · $snoozeMinutes min", Icons.Outlined.Snooze, onAction = snooze,
+                                        )
+                                        AlarmSoundActions(muteControl, mute, emergency)
+                                    },
+                                ) {
+                                    if (mission == null) {
+                                        Text("Unlock the phone to continue your wake-up mission.")
+                                        WakrOutline(onClick = {
+                                            getSystemService(android.app.KeyguardManager::class.java)
+                                                .requestDismissKeyguard(this@AlarmRingActivity, null)
+                                        }) { Text("Unlock phone") }
+                                    } else missionStates.SaveableStateProvider("mission:$id:$at:${current.missionIndex}") {
+                                        MissionChallengeWithOrigin(mission, (current.firstRingAt ?: at) xor mission.id) { origin ->
+                                            if (step == count) {
+                                                scope.launch { closeRing(ClockActionReceiver.ACTION_DISMISS, origin, current.missionIndex) }
+                                            } else lifecycleScope.launch {
+                                                val updated = RuntimeAlarms.update(applicationContext) { alarms -> alarms.map { candidate ->
+                                                    if (candidate.id == id && candidate.ringingAt == at &&
+                                                        candidate.missionIndex == current.missionIndex) {
+                                                        candidate.copy(missionIndex = candidate.missionIndex + 1)
+                                                    } else candidate
+                                                } }
+                                                updated.firstOrNull { it.id == id && it.ringingAt == at }?.let {
+                                                    RuntimeAlarms.mirror(applicationContext, it)
+                                                    AlarmService.refreshRing(id, at)
                                                 }
                                             }
                                         }
                                     }
-                                } else {
-                                    AlarmRingingScreen(name, snoozeMinutes, snooze, canOpenMission, muteControl, mute, emergency,
-                                        missionCount = maxOf(current.ringMissions.size, current.privateMissionCount),
-                                        completed = current.missionIndex,
-                                        snoozesLeft = current.wake.maxSnoozes?.minus(current.snoozeCount)) { origin ->
-                                        if (canOpenMission) showMission = true
-                                        else scope.launch { closeRing(ClockActionReceiver.ACTION_DISMISS, origin) }
-                                    }
+                                }
+                            } else {
+                                AlarmRingingScreen(name, snoozeMinutes, snooze, canOpenMission, muteControl, mute, emergency,
+                                    missionCount = maxOf(current.ringMissions.size, current.privateMissionCount),
+                                    completed = current.missionIndex,
+                                    snoozesLeft = current.wake.maxSnoozes?.minus(current.snoozeCount)) { origin ->
+                                    if (canOpenMission) showMission = true
+                                    else scope.launch { closeRing(ClockActionReceiver.ACTION_DISMISS, origin) }
                                 }
                             }
                         }
-                        confirmation?.let { result -> RingConfirmationOverlay(result, onFinished = { finish() }) }
                     }
+                    confirmation?.let { result -> RingConfirmationOverlay(result, onFinished = {
+                        if (AlarmService.ringing.value == null) finish()
+                    }) }
                 }
             }
         }

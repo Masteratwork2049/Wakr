@@ -63,10 +63,12 @@ internal val LocalClockHandMotion = staticCompositionLocalOf<MutableState<ClockH
 internal fun shortestClockDelta(from: Float, to: Float): Float = ((from - to + 540f) % 360f + 360f) % 360f - 180f
 
 internal fun clockAngles(millis: Long, zone: ZoneId): Pair<Float, Float> {
-    val t = Instant.ofEpochMilli(millis).atZone(zone)
-    val seconds = t.second + t.nano / 1_000_000_000f
-    return ((t.hour % 12) * 30f + t.minute * .5f + seconds / 120f) to
-        (t.minute * 6f + seconds / 10f)
+    // Read the offset at this instant (including DST) without constructing a date-time every frame.
+    val instant = Instant.ofEpochMilli(millis)
+    val local = Math.floorMod(instant.epochSecond + zone.rules.getOffset(instant).totalSeconds, 43_200L).toInt()
+    val seconds = local % 60 + instant.nano / 1_000_000_000f
+    val minute = local / 60 % 60
+    return (local / 3600 * 30f + minute * .5f + seconds / 120f) to (minute * 6f + seconds / 10f)
 }
 
 @Composable
@@ -153,7 +155,6 @@ internal fun WorldClockSubtitle(description: String, modifier: Modifier = Modifi
 @Composable
 internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, active: Boolean, previewSteps: Int = 0) {
     var motion by LocalClockHandMotion.current
-    val context = androidx.compose.ui.platform.LocalContext.current
     val owner = LocalLifecycleOwner.current
     // Only the draw phase observes this frame state. City rows and text remain on a 1Hz ticker.
     val frameTime = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -167,15 +168,10 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
             }
         }
     }
-    // Only the visible pane owns the shared hands. Do not query system settings
-    // or restart the frame loop for each of the slider's 193 positions.
-    val scale = remember(context, visible, motionMode) {
-        if (visible && ValueAnimator.areAnimatorsEnabled()) android.provider.Settings.Global.getFloat(
-            context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) else 0f
-    }
-    LaunchedEffect(zone, visible, previewSteps, motionMode, scale) {
+    LaunchedEffect(zone, visible, previewSteps, motionMode) {
         if (visible && (motion.zone != zone || motion.previewSteps != previewSteps ||
                 (motionMode == com.wakr.app.data.WakrMotion.REDUCED && motion.durationMillis > 0L))) {
+            val scale = coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f
             val duration = motionMode.duration(if (motion.zone == zone) 170 else 680)
             motion = motion.retarget(zone, frameTime.longValue, (duration * scale).toLong(), previewSteps)
         }
@@ -189,6 +185,10 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
     val measurer = rememberTextMeasurer()
     val numeralStyle = MaterialTheme.typography.titleMedium.copy(color = ink, fontWeight = FontWeight.Medium)
     val labels = remember(measurer, numeralStyle) { (1..12).map { measurer.measure(it.toString(), numeralStyle) } }
+    val hubRadius = with(LocalDensity.current) { 15.dp.toPx() }
+    val hub = remember(accent, hubRadius) {
+        Brush.radialGradient(listOf(accent.copy(alpha = .35f), Color.Transparent), radius = hubRadius)
+    }
     val semanticTime = remember(now, zone) {
         Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("h:mm a"))
     }
@@ -242,7 +242,7 @@ internal fun AnalogueWorldClock(zone: ZoneId, now: Long, modifier: Modifier, act
             drawLine(accent.copy(alpha = .045f), start, end, 9.dp.toPx(), StrokeCap.Round)
             drawLine(accent.copy(alpha = .045f), start, end, 5.dp.toPx(), StrokeCap.Round)
             drawLine(accent, start, end, 1.5.dp.toPx(), StrokeCap.Round)
-            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .35f), Color.Transparent), center, 15.dp.toPx()), 15.dp.toPx())
+            drawCircle(hub, hubRadius)
             drawCircle(accent, 5.dp.toPx())
             drawCircle(ink, 2.dp.toPx())
         }

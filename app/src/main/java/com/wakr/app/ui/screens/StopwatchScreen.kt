@@ -522,15 +522,24 @@ private fun StopwatchFace(stopwatch: Stopwatch, now: State<Long>, onToggle: () -
 @Composable
 private fun StopwatchReadout(millis: () -> Long) {
     val face = remember { ClockFace.family(opticalSize = 34f, width = 100f, weight = 500, roundness = ClockFace.ROUNDED) }
-    val centis by remember(millis) { derivedStateOf { millis() / 10L } }
-    val stamp = stopwatchStamp(centis * 10)
+    val seconds by remember(millis) { derivedStateOf { millis().coerceAtLeast(0L) / 1_000L } }
+    val stamp = remember(seconds) { stopwatchStamp(seconds * 1_000L).substringBefore('.') }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stamp.substringBefore('.'), color = MaterialTheme.colorScheme.onSurface, fontFamily = face,
+        Text(stamp, color = MaterialTheme.colorScheme.onSurface, fontFamily = face,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-            fontSize = if (stamp.length > 8) 44.sp else 54.sp, maxLines = 1)
-        Text("." + stamp.substringAfter('.'), fontFamily = face, color = MaterialTheme.colorScheme.primary,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), fontSize = 30.sp)
+            fontSize = if (stamp.length > 5) 44.sp else 54.sp, maxLines = 1)
+        StopwatchFraction(millis, face)
     }
+}
+
+private val hundredths = List(100) { "." + it.toString().padStart(2, '0') }
+
+@Composable
+private fun StopwatchFraction(millis: () -> Long, face: androidx.compose.ui.text.font.FontFamily) {
+    val index by remember(millis) { derivedStateOf { (millis().coerceAtLeast(0L) / 10L % 100).toInt() } }
+    val digits = remember { androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum") }
+    Text(hundredths[index], Modifier.graphicsLayer { }, fontFamily = face,
+        color = MaterialTheme.colorScheme.primary, style = digits, fontSize = 30.sp)
 }
 
 /** The dial frame and hand are shared by stopwatch and countdowns; only their direction differs. */
@@ -581,7 +590,7 @@ internal fun StopwatchDial(
                 )
             }
         }
-        Spacer(Modifier.matchParentSize().drawWithCache {
+        Spacer(Modifier.matchParentSize().graphicsLayer { }.drawWithCache {
             val center = Offset(size.width / 2f, size.height / 2f)
             val scale = size.minDimension / 410f
             val radius = size.minDimension / 2f - 22f * scale

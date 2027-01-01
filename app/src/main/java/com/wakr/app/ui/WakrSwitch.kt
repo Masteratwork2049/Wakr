@@ -115,7 +115,7 @@ internal fun WakrSwitch(
     }.size(52.dp, 32.dp), contentAlignment = Alignment.Center) {
         val c = MaterialTheme.colorScheme
         val trackColor = if (glass) animateColorAsState(glassSwitchTrack(on, c),
-            tween(motion.duration(135)), label = "Switch tint").value else Color.Unspecified
+            tween(motion.duration(135)), label = "Switch tint") else null
         val thumbColor = if (on) c.onPrimary else c.onSurface
         val thumb = Modifier.absoluteOffset { IntOffset(((position - .5f) * 20.dp.toPx()).roundToInt(), 0) }
         if (full) {
@@ -123,14 +123,14 @@ internal fun WakrSwitch(
             val source = controlSource()
             val lens = rememberCombinedBackdrop(source, track)
             Box(Modifier.fillMaxSize().layerBackdrop(track)
-                .controlLens(source, color = trackColor, solid = true, interactive = false))
+                .controlLens(source, animatedColor = trackColor, solid = true, interactive = false))
             Box(thumb.size(24.dp).controlLens(lens, thumb = true, color = thumbColor, held = held))
         } else {
             val scale = androidx.compose.animation.core.animateFloatAsState(
                 if (held && motion != com.wakr.app.data.WakrMotion.REDUCED) 1.15f else 1f, tween(motion.duration(120)), label = "Switch zoom")
             val zoom = thumb.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            if (glass) {
-                Box(Modifier.fillMaxSize().liquid(GlassPart.CONTROLS, base = trackColor, bright = true))
+            if (trackColor != null) {
+                Box(Modifier.fillMaxSize().liquid(GlassPart.CONTROLS, base = trackColor.value, bright = true))
                 Box(zoom.size(22.dp).liquid(GlassPart.CONTROLS, base = thumbColor, bright = true))
             } else {
                 Box(Modifier.fillMaxSize()

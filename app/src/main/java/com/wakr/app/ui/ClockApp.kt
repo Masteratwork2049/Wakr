@@ -515,9 +515,18 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
             }
             // The same retained pager serves compact and wide layouts. Each wide clock
             // destination keeps its two-pane composition instead of showing the phone screen.
+            val uncovered = !showSettings && !healthOpen && editing == null && !showNewAlarmPicker && !showAddCitySheet
             val pageContent: @Composable (Tab) -> Unit = { current ->
-                CompositionLocalProvider(com.wakr.app.ui.theme.LocalClockActive provides
-                    (current != Tab.WORLD && !wideClockPages || (pagerState.settledPage == current.ordinal && !pagerState.isScrollInProgress && !showSettings))) {
+                // Keep retained neighbours composed, but wake only the visible page after the slide.
+                val settled by remember(pagerState, current) {
+                    androidx.compose.runtime.derivedStateOf {
+                        !pagerState.isScrollInProgress && pagerState.settledPage == current.ordinal
+                    }
+                }
+                val needsFrames = current == Tab.WORLD || current == Tab.TIMERS || current == Tab.STOPWATCH ||
+                    (wideClockPages && current == Tab.ALARMS)
+                val ticking = needsFrames && uncovered && settled
+                CompositionLocalProvider(com.wakr.app.ui.theme.LocalClockActive provides ticking) {
                 when (if (current == Tab.WORLD) Tab.ALARMS else current) {
                     Tab.ALARMS -> {
                         val alarms by vm.alarms.collectAsStateWithLifecycle()
@@ -549,7 +558,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                                     onSelectionChange = { alarmSelection = it },
                                     clearSelectionSignal = clearSelectionSignal, deleteClickSignal = deleteClickSignal,
                                     editingAlarm = editing, widePane = single,
-                                    watchAlarmVolume = activeTab == Tab.ALARMS && !showSettings && editing == null && !showNewAlarmPicker,
+                                    watchAlarmVolume = current == Tab.ALARMS && activeTab == Tab.ALARMS && uncovered,
                                     contentPadding = insets, modifier = layout)
                             }
                         }
@@ -579,7 +588,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                         val timers by vm.timers.collectAsStateWithLifecycle()
                         val now = rememberElapsedTicker(active = timers.any {
                             it.state == com.wakr.app.core.TimerState.RUNNING || it.state == com.wakr.app.core.TimerState.FINISHED
-                        } && pagerState.settledPage == Tab.TIMERS.ordinal && !pagerState.isScrollInProgress && !showSettings)
+                        } && ticking)
                         TimersScreen(
                             timers = timers,
                             draft = vm.draftDuration,
@@ -622,7 +631,7 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
 
                     Tab.STOPWATCH -> {
                         val sw by vm.stopwatch.collectAsStateWithLifecycle()
-                        val now = rememberElapsedTicker(active = sw.running && pagerState.settledPage == Tab.STOPWATCH.ordinal && !pagerState.isScrollInProgress && !showSettings)
+                        val now = rememberElapsedTicker(active = sw.running && ticking)
                         StopwatchScreen(
                             stopwatch = sw,
                             nowElapsedMillis = now,

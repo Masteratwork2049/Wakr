@@ -407,10 +407,11 @@ internal fun SavedLocationGrid(
     // Freeze the item snapshot used by this lazy content and its animation maps.
     // Effects can update displayedCities before LazyGrid rebuilds its item provider.
     val frameCities = displayedCities
-    val pageEntries = (listOf("local") + frameCities.map { it.id }).mapIndexed { index, id ->
+    val frameIds = remember(frameCities) { listOf("local") + frameCities.map { it.id } }
+    val pageEntries = frameIds.mapIndexed { index, id ->
         id to key(id) { rememberCityPageEntry(entranceVisible, index) }
     }.toMap()
-    val arrivalAlphas = (listOf("local") + frameCities.map { it.id }).associateWith { id ->
+    val arrivalAlphas = frameIds.associateWith { id ->
         key(id) {
             // Opacity must not use the overshooting scale spring. Share this monotonic
             // fade with the viewport halo, and retain it after the pending flag clears.
@@ -418,7 +419,7 @@ internal fun SavedLocationGrid(
                 tween(220), label = "cityArrivalOpacity")
         }
     }
-    val glowEntries = (listOf("local") + frameCities.map { it.id }).mapIndexed { index, id ->
+    val glowEntries = frameIds.mapIndexed { index, id ->
         key(id) {
             val isSelected = if (id == "local") !selectionMode && selectedCityId == null
                 else if (selectionMode) id in selectedIds else id == selectedCityId
@@ -441,11 +442,15 @@ internal fun SavedLocationGrid(
                     onFinish = { id, dropped -> finishDrag(id, dropped) })
                 .progressiveListEdgeMask(topStrength = edgeStrength, bottomStrength = edgeStrength,
                     edgeBandsOnly = !centreShortContent)
-                .drawBehind {
-                    val anchor = state.layoutInfo.visibleItemsInfo.firstOrNull()
-                    if (anchor != null) {
-                        val w = cardWidth.toPx()
-                        val stride = (cardHeight + 10.dp).toPx()
+                .drawWithCache {
+                    val w = cardWidth.toPx()
+                    val stride = (cardHeight + 10.dp).toPx()
+                    val radius = (w * .68f).coerceAtLeast(1f)
+                    val brush = Brush.radialGradient(listOf(glowAccent.copy(alpha = if (glowDark) .045f else .15f),
+                        Color.Transparent), Offset.Zero, radius)
+                    onDrawBehind {
+                        val layout = state.layoutInfo
+                        val anchor = layout.visibleItemsInfo.firstOrNull() ?: return@onDrawBehind
                         glowEntries.forEach { glow ->
                             val entry = glow.entry?.value ?: 1f
                             val alpha = glow.strength.value * glow.reveal.value * entry
@@ -454,14 +459,10 @@ internal fun SavedLocationGrid(
                                     w * .52f + (1f - entry) * 22.dp.toPx()
                                 // LazyGrid item offsets exclude beforeContentPadding. Drawing
                                 // coordinates include it, especially for vertically centred lists.
-                                val y = state.layoutInfo.beforeContentPadding + anchor.offset.y +
+                                val y = layout.beforeContentPadding + anchor.offset.y +
                                     (glow.index / columns - anchor.index / columns) * stride + cardHeight.toPx() * .88f
-                                val centre = Offset(x, y)
-                                val radius = w * .68f
-                                val brush = Brush.radialGradient(listOf(glowAccent.copy(alpha = if (glowDark) .045f else .15f),
-                                    Color.Transparent), centre, radius)
-                                withTransform({ scale(1f, .55f, centre) }) {
-                                    drawCircle(brush, radius, centre, alpha = alpha)
+                                withTransform({ translate(x, y); scale(1f, .55f, Offset.Zero) }) {
+                                    drawCircle(brush, radius, Offset.Zero, alpha = alpha)
                                 }
                             }
                         }

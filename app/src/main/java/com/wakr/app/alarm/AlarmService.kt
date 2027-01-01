@@ -64,8 +64,8 @@ import kotlinx.coroutines.sync.withLock
  * ## Giving up
  *
  * [com.wakr.app.data.AlarmSettings.silenceAfterMinutes] is enforced here rather than by the
- * UI, because by then there may be no UI. When it expires the service stops itself, which is also
- * what makes the notification disappear.
+ * UI, because by then there may be no UI. After each alarm, play any other delivered alarms,
+ * then pending timer chimes. Stop the service when nothing remains.
  */
 class AlarmService : Service() {
 
@@ -73,6 +73,7 @@ class AlarmService : Service() {
     private var vibrator: Vibrator? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val starts = Mutex()
+    private val pendingRings = PendingAlarmRings()
     private var active = false
     private var occurrence: Pair<Long, Long>? = null
     private var timerChimeId: Long? = null
@@ -103,8 +104,9 @@ class AlarmService : Service() {
     private fun startRinging(id: Long, at: Long, startId: Int, backup: Boolean) {
         scope.launch {
             starts.withLock {
-                val alarm = RuntimeAlarms.read(this@AlarmService).firstOrNull { it.id == id }
-                if (alarm == null || (at > 0 && alarm.ringingAt != at)) {
+                val alarms = RuntimeAlarms.read(this@AlarmService)
+                val alarm = alarms.firstOrNull { it.id == id && it.ringingAt == at }
+                if (alarm == null || at <= 0) {
                     // A stale start must neither resurrect a deleted alarm nor stop another ringer.
                     if (!active) stopSelf(startId)
                     return@launch
@@ -113,43 +115,60 @@ class AlarmService : Service() {
                     if (backup) armTimeout(alarm.wake.silenceAfterMin ?: RuntimeAlarms.settings(this@AlarmService).alarms.silenceAfterMinutes)
                     return@launch
                 }
-                val settings = RuntimeAlarms.settings(this@AlarmService)
-                stopPreview?.invoke()
-                resetMute()
-                muteOptions = alarm.wake
-                timerChimeId = null
-                occurrence = id to at
-                current = this@AlarmService
-                val unlocked = RuntimeAlarms.unlocked(this@AlarmService)
-                val uri = if (unlocked) selectRingSound(alarm, at)
-                    else alarm.ringSoundUri ?: alarm.soundUri ?: bundledFallback()
-                sound.onStarted = null
-                if (unlocked && alarm.ringSoundUri == null) rememberPlayedSound(alarm, at, uri)
-                val pattern = alarmVibrationPattern(alarm.wake.vibrationPattern)
-                ring(ringingNotification(this@AlarmService, alarm, at), uri, alarm.vibrate, pattern,
-                    alarm.wake.silenceAfterMin ?: settings.alarms.silenceAfterMinutes,
-                    alarm.wake.volumePercent, alarm.wake.fadeInSeconds)
-                startEffects(alarm, at)
-                soundUnlockJob?.cancel()
-                if (!unlocked) soundUnlockJob = scope.launch {
-                    while (!RuntimeAlarms.unlocked(this@AlarmService)) delay(250)
-                    starts.withLock resumeSound@{
-                        if (occurrence != (alarm.id to at) || !active) return@resumeSound
-                        val restored = RuntimeAlarms.read(this@AlarmService)
-                            .firstOrNull { it.id == alarm.id && it.ringingAt == at } ?: return@resumeSound
-                        val restoredUri = selectRingSound(restored, at)
-                        if (restoredUri != uri) {
-                            if (restored.ringSoundUri == null) rememberPlayedSound(restored, at, restoredUri)
-                            val muted = muteState.value?.untilElapsedMs != null
-                            sound.play(restoredUri, restored.wake.volumePercent, restored.wake.fadeInSeconds)
-                            if (muted) sound.pause()
-                            if (restoredUri == SILENT) volumeGuard?.cancel()
-                            else if (uri == SILENT) monitorAlertVolume()
-                        }
-                    }
+                val next = pendingRings.onDelivery(occurrence, id to at, alarms)
+                if (next != null) playAlarm(next) else if (!active) stopSelf(startId)
+            }
+        }
+    }
+
+    private suspend fun playAlarm(alarm: Alarm) {
+        val id = alarm.id
+        val at = requireNotNull(alarm.ringingAt)
+        val settings = RuntimeAlarms.settings(this)
+        stopPreview?.invoke()
+        resetMute()
+        muteOptions = alarm.wake
+        timerChimeId = null
+        occurrence = id to at
+        current = this
+        val unlocked = RuntimeAlarms.unlocked(this)
+        val uri = if (unlocked) selectRingSound(alarm, at)
+            else alarm.ringSoundUri ?: alarm.soundUri ?: bundledFallback()
+        sound.onStarted = null
+        if (unlocked && alarm.ringSoundUri == null) rememberPlayedSound(alarm, at, uri)
+        val pattern = alarmVibrationPattern(alarm.wake.vibrationPattern)
+        ring(ringingNotification(this, alarm, at), uri, alarm.vibrate, pattern,
+            alarm.wake.silenceAfterMin ?: settings.alarms.silenceAfterMinutes,
+            alarm.wake.volumePercent, alarm.wake.fadeInSeconds)
+        ringingState.value = occurrence
+        startEffects(alarm, at)
+        soundUnlockJob?.cancel()
+        if (!unlocked) soundUnlockJob = scope.launch {
+            while (!RuntimeAlarms.unlocked(this@AlarmService)) delay(250)
+            starts.withLock resumeSound@{
+                if (occurrence != (alarm.id to at) || !active) return@resumeSound
+                val restored = RuntimeAlarms.read(this@AlarmService)
+                    .firstOrNull { it.id == alarm.id && it.ringingAt == at } ?: return@resumeSound
+                val restoredUri = selectRingSound(restored, at)
+                if (restoredUri != uri) {
+                    if (restored.ringSoundUri == null) rememberPlayedSound(restored, at, restoredUri)
+                    val muted = muteState.value?.untilElapsedMs != null
+                    sound.play(restoredUri, restored.wake.volumePercent, restored.wake.fadeInSeconds)
+                    if (muted) sound.pause()
+                    if (restoredUri == SILENT) volumeGuard?.cancel()
+                    else if (uri == SILENT) monitorAlertVolume()
                 }
             }
         }
+    }
+
+    /** Both user actions and automatic silence must hand off before resuming any timer chime. */
+    private suspend fun finishActiveRing() {
+        silenceJob?.cancel()
+        silenceJob = null
+        occurrence = null
+        val next = if (pendingRings.isEmpty) null else pendingRings.takeNext(RuntimeAlarms.read(this))
+        if (next != null) playAlarm(next) else playNextTimerOrStop()
     }
 
     private fun bundledFallback() = "android.resource://$packageName/${R.raw.alarm_fallback}"
@@ -180,6 +199,7 @@ class AlarmService : Service() {
     }
 
     private suspend fun playNextTimerOrStop(startId: Int? = null) {
+        ringingState.value = null
         val pending = if (RuntimeAlarms.unlocked(this)) ClockStore(this).timersNow().filter { it.chimePending }
         else emptyList()
         val ringingTimer = pending.firstOrNull { it.id == timerChimeId }
@@ -232,6 +252,7 @@ class AlarmService : Service() {
             if (timerId != null) TimerRuntime.silence(this@AlarmService, timerId)
             starts.withLock {
                 if (occurrence != token || timerChimeId != timerId) return@launch
+                silenceJob = null // Hand-off may arm the next timeout from this coroutine.
                 if (token != null) {
                     var before: Alarm? = null
                     val alarms = RuntimeAlarms.update(this@AlarmService) { list -> list.map { alarm ->
@@ -247,8 +268,7 @@ class AlarmService : Service() {
                         }
                     }
                 }
-                occurrence = null
-                playNextTimerOrStop()
+                finishActiveRing()
             }
         }
     }
@@ -407,6 +427,7 @@ class AlarmService : Service() {
         if (current === this) {
             resetMute()
             current = null
+            ringingState.value = null
         }
         stopEffects()
         active = false
@@ -420,6 +441,8 @@ class AlarmService : Service() {
 
     companion object {
         private var current: AlarmService? = null
+        private val ringingState = MutableStateFlow<Pair<Long, Long>?>(null)
+        internal val ringing = ringingState.asStateFlow()
         private val muteState = MutableStateFlow<AlarmMute?>(null)
         internal val mute = muteState.asStateFlow()
 
@@ -456,12 +479,11 @@ class AlarmService : Service() {
             }
         }
 
-        suspend fun stopOccurrence(id: Long, at: Long) = kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+        suspend fun stopOccurrence(id: Long, at: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) {
             val service = current ?: return@withContext
             service.starts.withLock {
                 if (service.occurrence != (id to at)) return@withLock
-                service.occurrence = null
-                service.playNextTimerOrStop()
+                service.finishActiveRing()
             }
         }
 
@@ -502,6 +524,7 @@ class AlarmService : Service() {
             if (service.occurrence != (id to at)) return
             service.scope.launch {
                 val alarm = RuntimeAlarms.read(service).firstOrNull { it.id == id && it.ringingAt == at } ?: return@launch
+                if (!isAlarmRinging(id, at)) return@launch
                 runCatching { NotificationManagerCompat.from(service).notify(Notifications.ID_RINGING, ringingNotification(service, alarm, at)) }
             }
         }
