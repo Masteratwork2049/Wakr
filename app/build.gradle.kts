@@ -14,8 +14,8 @@ android {
         applicationId = "com.wakr.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.1.10"
+        versionCode = 20
+        versionName = "2.0.0"
     }
 
     // Configure lazily enough for debug/tests/lint to work in contributor checkouts.
@@ -59,6 +59,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+        }
+        // Build an optimized, non-installable APK for offline signing. The production
+        // key stays off CI. The normal release tasks still require a configured key.
+        if (providers.gradleProperty("wakrOfflineSigning").orNull == "true") {
+            create("unsignedRelease") {
+                initWith(getByName("release"))
+                signingConfig = null
+                matchingFallbacks += listOf("release")
+            }
         }
         // Sign optimized previews with the debug key for local testing.
         create("preview") {

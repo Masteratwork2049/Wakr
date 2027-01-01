@@ -1,0 +1,77 @@
+name: Wakr offline release build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [wakr-2.0]
+    paths:
+      - 'app/build.gradle.kts'
+      - '.github/workflows/wakr-release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK 37
+        run: |
+          # AGP resolves the platform revision from the project's compileSdk.
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --list | grep -E 'platforms;android-37|build-tools;36.0.0' || true
+          if [ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]; then
+            "$sdkmanager" "build-tools;36.0.0"
+          fi
+
+      - name: Test and build the optimized unsigned APK
+        run: ./gradlew assembleDebug :app:testDebugUnitTest :app:assembleUnsignedRelease -PwakrOfflineSigning=true --no-daemon --max-workers=3
+
+      - name: Report unit test totals
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          suites = [ET.parse(path).getroot() for path in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
+          for name in ["tests", "failures", "errors", "skipped"]:
+              print(name, sum(int(s.attrib.get(name, 0)) for s in suites))
+          PY
+
+      - name: Check production package, alignment and optimization before offline signing
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="$RUNNER_TEMP/Wakr-unsigned.apk"
+          cp app/build/outputs/apk/unsignedRelease/*-unsigned.apk "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.wakr.app' versionCode='20' versionName='2.0.0'" "$RUNNER_TEMP/badging.txt"
+          grep -Fx "application-label:'Wakr'" "$RUNNER_TEMP/badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"; then
+            echo "Debuggable APK rejected."
+            exit 1
+          fi
+          if "$tools/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "Expected an unsigned APK."
+            exit 1
+          fi
+          test -s app/build/outputs/mapping/unsignedRelease/mapping.txt
+          sha256sum "$tools/lib/apksigner.jar" "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep unsigned input for local signing only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/Wakr-unsigned.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2

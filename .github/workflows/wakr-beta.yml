@@ -3,6 +3,11 @@ name: Wakr optimized test APK
 on:
   push:
     branches: [wakr-2.0]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - '.github/workflows/wakr-release.yml'
 
 permissions:
   contents: read
