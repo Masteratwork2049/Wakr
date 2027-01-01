@@ -13,6 +13,7 @@ import com.wakr.app.ui.sheets.AlarmFullscreenDialog
 
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -300,10 +301,11 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                 )
                 showSettings = false
             } catch (_: CancellationException) {
-                settingsProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                )
+                // A cancelled back gesture can also cancel its handler coroutine. Finish
+                // covering the previous page even if the gesture stopped a few pixels in.
+                scope.launch {
+                    settingsProgress.animateTo(1f, tween(motion.duration(220), easing = FastOutSlowInEasing))
+                }
             }
         }
         val snackbar = remember { SnackbarHostState() }
@@ -374,6 +376,8 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
                             .graphicsLayer {
                                 val p = settingsProgress.value
                                 translationX = -size.width * 0.12f * p
+                                // Keep pager state but skip drawing the fully covered clocks and dock.
+                                alpha = if (p >= 1f) 0f else 1f
                             },
                     ) {
                 Scaffold(
@@ -691,12 +695,22 @@ fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewM
             }
 
             if (showSettings) {
+                val ground = MaterialTheme.colorScheme.background
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        // Fill the last sliver in screen coordinates, outside the moving layer.
+                        .drawBehind {
+                            val remaining = 1f - settingsProgress.value
+                            if (remaining > 0f && remaining < .1f) {
+                                val cover = ((.1f - remaining) / .08f).coerceAtMost(1f)
+                                drawRect(ground, alpha = cover,
+                                    size = size.copy(width = size.width * remaining + 1f))
+                            }
+                        }
                         .graphicsLayer {
-                            val p = settingsProgress.value
-                            translationX = size.width * (1f - p)
+                            translationX = size.width * (1f - settingsProgress.value)
+                            clip = true
                         },
                 ) {
                     SettingsScreen(

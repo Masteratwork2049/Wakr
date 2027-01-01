@@ -57,9 +57,7 @@ private data class Check(val label: String, val detail: String, val action: Stri
 
 private fun checks(c: Context, next: ScheduledAlarm?): List<Check> = buildList {
     val audio = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val volume = audio.getStreamVolume(AudioManager.STREAM_ALARM) * 100 /
-        audio.getStreamMaxVolume(AudioManager.STREAM_ALARM).coerceAtLeast(1)
-    add(Check("Alarm volume", "$volume%" + if (volume < 25) " · Low" else "", Settings.ACTION_SOUND_SETTINGS))
+    add(Check("Alarm volume", audio.alarmVolume().healthLabel, Settings.ACTION_SOUND_SETTINGS))
     val notifications = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val channel = notifications.getNotificationChannel(Notifications.CHANNEL_ALARM)
     val visible = notifications.areNotificationsEnabled() && channel != null &&

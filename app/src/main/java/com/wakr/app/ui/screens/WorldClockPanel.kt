@@ -327,7 +327,7 @@ internal fun SavedLocationGrid(
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
     if (confirmDelete && selectedIds.isNotEmpty()) DeleteItemsConfirmationSheet(
-        count = selectedIds.size, itemName = "location", deleteContentColor = Color.Black,
+        count = selectedIds.size, itemName = "location",
         onDismiss = { confirmDelete = false },
         onConfirmDelete = {
             val ids = selectedIds

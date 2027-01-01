@@ -5,7 +5,10 @@ import com.wakr.app.ui.WakrTextButton
 import com.wakr.app.ui.WakrSwitch
 
 import com.wakr.app.ui.responsive.persistentScrollEdges
-import com.wakr.app.ui.screens.progressiveListEdgeMask
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
@@ -250,7 +253,21 @@ internal fun AlarmWheel(
                 vertical = (TickerViewportHeight - TickerItemHeight) / 2,
             ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
-            modifier = Modifier.fillMaxSize().progressiveListEdgeMask(1f, 1f),
+            // Fade only the digits. Painting the page colour here leaves black rectangles
+            // over a raised dialog or a glass surface in the pure-black theme.
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+            }.drawWithCache {
+                val edge = (46.dp.toPx() / size.height.coerceAtLeast(1f)).coerceAtMost(.5f)
+                val mask = Brush.verticalGradient(
+                    0f to Color.Transparent, edge to Color.White,
+                    1f - edge to Color.White, 1f to Color.Transparent,
+                )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(mask, blendMode = BlendMode.DstIn)
+                }
+            },
         ) {
             items(
                 count = values.size * cycleCount,
@@ -289,33 +306,6 @@ internal fun AlarmWheel(
                 }
             }
         }
-
-        // Fade the list into the sheet background at the top and bottom while leaving the fixed
-        // selection frame untouched.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0f to MaterialTheme.colorScheme.surface,
-                        1f to MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                    )
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0f to MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                        1f to MaterialTheme.colorScheme.surface,
-                    )
-                ),
-        )
     }
 
     if (showNumberEntry && inputLabel != null) {

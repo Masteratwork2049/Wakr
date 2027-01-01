@@ -148,11 +148,23 @@ internal fun WakrSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = LocalGlass.current.applies(GlassPart.SHEET)
+    val surface = if (glass) MaterialTheme.colorScheme.surfaceContainer else containerColor
     ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState,
-        modifier = modifier.liquid(GlassPart.SHEET, shape, base = containerColor), shape = shape,
-        containerColor = if (glass) Color.Transparent else containerColor,
+        modifier = modifier, shape = shape, containerColor = surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = dragHandle, content = content)
+        dragHandle = dragHandle) {
+        if (!glass) {
+            content()
+        } else {
+            // Material positions the sheet after its outer modifier. Keep the glass in the
+            // moving sheet's own window, behind the controls and inside its rounded clip.
+            // The opaque container also backs the handle, system insets and shader fallback.
+            Box(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.matchParentSize().liquid(GlassPart.SHEET, RectangleShape, surface))
+                Column(Modifier.fillMaxWidth(), content = content)
+            }
+        }
+    }
 }
 
 @Composable

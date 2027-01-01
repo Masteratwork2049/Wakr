@@ -9,6 +9,8 @@ import com.wakr.app.ui.liquid
 
 
 import android.util.Log
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
@@ -403,12 +405,12 @@ fun AlarmsScreen(
         val end = contentPadding.calculateEndPadding(direction)
         val top = contentPadding.calculateTopPadding()
         val volumeWarningVisibility = remember { MutableTransitionState(false) }
-        volumeWarningVisibility.targetState = watchAlarmVolume && volumeWarning?.isLow == true
+        volumeWarningVisibility.targetState = watchAlarmVolume && volumeWarning?.visible == true
         val volumeWarningMotion = rememberTransition(volumeWarningVisibility, label = "Alarm volume warning")
         // Share the top inset between the banner and scroll content so it never jumps or doubles.
         val panelTop by volumeWarningMotion.animateDp(
             transitionSpec = {
-                tween(if (targetState) VOLUME_WARNING_ENTER_MS else VOLUME_WARNING_EXIT_MS, easing = FastOutSlowInEasing)
+                tween(motion.duration(if (targetState) VOLUME_WARNING_ENTER_MS else VOLUME_WARNING_EXIT_MS), easing = FastOutSlowInEasing)
             },
             label = "Alarm content top inset",
         ) { visible -> if (visible) 0.dp else top }
@@ -419,13 +421,13 @@ fun AlarmsScreen(
             volumeWarningMotion.AnimatedVisibility(
                 visible = { it },
                 enter = expandVertically(
-                    animationSpec = tween(VOLUME_WARNING_ENTER_MS, easing = FastOutSlowInEasing),
+                    animationSpec = tween(motion.duration(VOLUME_WARNING_ENTER_MS), easing = FastOutSlowInEasing),
                     expandFrom = Alignment.Top,
-                ) + fadeIn(tween(200)),
+                ) + fadeIn(tween(motion.duration(200))),
                 exit = shrinkVertically(
-                    animationSpec = tween(VOLUME_WARNING_EXIT_MS, easing = FastOutSlowInEasing),
+                    animationSpec = tween(motion.duration(VOLUME_WARNING_EXIT_MS), easing = FastOutSlowInEasing),
                     shrinkTowards = Alignment.Top,
-                ) + fadeOut(tween(150)),
+                ) + fadeOut(tween(motion.duration(150))),
             ) {
                 if (volumeWarning != null) AlarmVolumeWarning(
                     volumeWarning,
@@ -525,7 +527,6 @@ fun AlarmsScreen(
         val deletableIds = alarms.filter { it.id in selectedIds }.mapTo(mutableSetOf()) { it.id }
         DeleteItemsConfirmationSheet(
             count = deletableIds.size,
-            deleteContentColor = Color.Black,
             onDismiss = { showDeleteConfirmSheet = false },
             onConfirmDelete = {
                 selectedIds = emptySet()
@@ -1068,7 +1069,6 @@ internal fun DeleteItemsConfirmationSheet(
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit,
     itemName: String = "alarm",
-    deleteContentColor: Color = Color.White,
 ) {
     val deleteRed = MaterialTheme.colorScheme.error
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1094,6 +1094,7 @@ internal fun DeleteItemsConfirmationSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1147,7 +1148,7 @@ internal fun DeleteItemsConfirmationSheet(
                 Text(
                     "Delete",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = deleteContentColor,
+                    color = MaterialTheme.colorScheme.onError,
                 )
             }
 

@@ -231,7 +231,8 @@ private fun EditTime(time: LocalTime, use24: Boolean, close: () -> Unit, set: (L
                 AlarmWheel(Modifier.weight(1f), hours, hour, { "%02d".format(it) }, "Hour") { hour = it }
                 AlarmWheel(Modifier.weight(1f), minutes, minute, { "%02d".format(it) }, "Minute") { minute = it }
             }
-            if (!use24) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!use24) Row(Modifier.padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 WakrChip(selected = !pm, onClick = { pm = false }, label = { Text("AM") })
                 WakrChip(selected = pm, onClick = { pm = true }, label = { Text("PM") })
             }
