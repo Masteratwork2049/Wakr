@@ -131,6 +131,9 @@ internal fun QuickAlarmEditor(
                     WakeRoutineSection(w, alarm.missions, setWake, setMissions)
                     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh) {
                         Column {
+                            AlarmSchedulingOptions(w, alarm.isOneShot, !creating, alarm.time.hour, alarm.time.minute,
+                                openRelative, setTime, setWake, setDays, AlarmSchedulePart.QUICK)
+                            LaunchedEffect(Unit) { openRelative = false }
                             val label = when (w.soundMode) {
                                 AlarmSoundMode.ONE -> soundLabel
                                 AlarmSoundMode.SURPRISE -> "Surprise me"
@@ -154,11 +157,6 @@ internal fun QuickAlarmEditor(
                             }
                             Icon(Icons.Outlined.ChevronRight, null)
                         }
-                    }
-                    if (creating) {
-                        AlarmSchedulingOptions(w, alarm.isOneShot, false, alarm.time.hour, alarm.time.minute, openRelative,
-                            setTime, setWake, setDays, AlarmSchedulePart.RELATIVE)
-                        LaunchedEffect(Unit) { openRelative = false }
                     }
                 }
                 EditStep.ADVANCED -> {
@@ -186,9 +184,9 @@ internal fun QuickAlarmEditor(
                     }
                     ProtectionOptions(w, setWake)
                     AdvancedSoundOptions(w, setWake)
-                    AlarmEditorSection("More options", "Schedule, time zone and missed alarms", Icons.Outlined.Schedule) {
+                    AlarmEditorSection("More options", "Repeat, time zone and missed alarms", Icons.Outlined.Schedule) {
                         AlarmSchedulingOptions(w, alarm.isOneShot, true, alarm.time.hour, alarm.time.minute, false,
-                            setTime, setWake, setDays)
+                            setTime, setWake, setDays, AlarmSchedulePart.MORE)
                         if (onSkip != null) AlarmOptionRow("Skip next occurrence", Icons.Outlined.SkipNext, onClick = onSkip)
                         if (showDelete) AlarmOptionRow("Duplicate alarm", Icons.Outlined.ContentCopy) { onSave(true) }
                     }

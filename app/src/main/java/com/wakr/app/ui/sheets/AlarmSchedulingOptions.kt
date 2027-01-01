@@ -47,20 +47,28 @@ internal fun WakeOptions.forAlarmSave(days: Set<java.time.DayOfWeek>, time: Loca
         pausedUntilEpochDay = pausedUntilEpochDay.takeIf { days.isNotEmpty() }, deleteAfterDismiss = deleteAfterDismiss && days.isEmpty())
 }
 
-internal enum class AlarmSchedulePart { ALL, RELATIVE }
+internal enum class AlarmSchedulePart { QUICK, MORE }
 
 @Composable
 internal fun AlarmSchedulingOptions(
     wake: WakeOptions, once: Boolean, editing: Boolean, hour: Int, minute: Int, initialRelative: Boolean,
     setTime: (LocalTime) -> Unit, setWake: (WakeOptions) -> Unit,
     setDays: (Set<java.time.DayOfWeek>) -> Unit,
-    part: AlarmSchedulePart = AlarmSchedulePart.ALL,
+    part: AlarmSchedulePart,
 ) {
     var dialog by rememberSaveable { mutableStateOf(if (initialRelative) "Alarm in…" else "") }
     val zone = wake.timeZoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-    if (part == AlarmSchedulePart.RELATIVE) {
+    if (part == AlarmSchedulePart.QUICK) {
+        if (once) {
+            AlarmOptionRow("Schedule alarm", Icons.Outlined.CalendarMonth,
+                wake.scheduledDateEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: "Next occurrence") {
+                dialog = "Schedule alarm"
+            }
+            AlarmOptionDivider()
+        }
         if (!editing) {
             AlarmOptionRow("Alarm in…", Icons.Outlined.Schedule) { dialog = "Alarm in…" }
+            AlarmOptionDivider()
         }
     } else {
         AlarmOptionRow("Repeat", Icons.Outlined.Repeat, if (once) "Once" else "Selected days") { dialog = "Repeat" }
@@ -69,10 +77,12 @@ internal fun AlarmSchedulingOptions(
             AlarmOptionSwitchRow("Auto-delete after dismissal", Icons.Outlined.DeleteOutline, wake.deleteAfterDismiss) {
                 setWake(wake.copy(deleteAfterDismiss = it))
             }
+        } else {
+            AlarmOptionRow("Pause until", Icons.Outlined.CalendarMonth,
+                wake.pausedUntilEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: "Off") {
+                dialog = "Pause until"
+            }
         }
-        if (once) {
-            AlarmOptionRow("Schedule alarm", Icons.Outlined.CalendarMonth, wake.scheduledDateEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: "Next occurrence") { dialog = "Schedule alarm" }
-        } else AlarmOptionRow("Pause until", Icons.Outlined.CalendarMonth, wake.pausedUntilEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: "Off") { dialog = "Pause until" }
         AlarmOptionRow("Time zone", Icons.Outlined.Language, wake.timeZoneId ?: "Device time zone") { dialog = "Time zone" }
         AlarmOptionRow("Repeat missed alarm", Icons.Outlined.Repeat, missedAlarmCountLabel(wake.repeatMissedCount)) { dialog = "Repeat missed alarm" }
         if (wake.repeatMissedCount != 0) AlarmOptionRow("Repeat interval", Icons.Outlined.Snooze, "${wake.reRingIntervalMin} min") { dialog = "Repeat interval" }

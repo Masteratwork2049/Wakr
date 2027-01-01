@@ -3,7 +3,8 @@ package com.wakr.app.ui.screens
 import com.wakr.app.ui.WakrAlert
 import com.wakr.app.ui.WakrTonalButton
 import com.wakr.app.ui.WakrTextButton
-import com.wakr.app.ui.WakrSheet
+import com.wakr.app.ui.WakrButton
+import com.wakr.app.ui.sheets.AlarmFullscreenDialog
 import com.wakr.app.ui.WakrIconButton
 
 import android.Manifest
@@ -25,13 +26,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -42,7 +43,6 @@ import com.wakr.app.core.*
 import com.wakr.app.data.SILENT
 import com.wakr.app.ui.rememberWallTicker
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
@@ -126,21 +126,12 @@ private fun showSettings(context: Context, action: String) {
     }.onFailure { Toast.makeText(context, "Open Wakr in system settings.", Toast.LENGTH_SHORT).show() }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AlarmHealthSheet(alarms: List<Alarm>, onClose: () -> Unit, onTest: (Alarm) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var revision by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf(false) }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    fun dismiss(afterHide: () -> Unit = onClose) {
-        scope.launch {
-            sheet.hide()
-            if (!sheet.isVisible) afterHide()
-        }
-    }
     val tick by rememberWallTicker(60_000L)
     val now = remember(tick, revision) { ZonedDateTime.now() }
     val next = remember(alarms, now) { nextOverview(alarms, now) }
@@ -157,12 +148,16 @@ internal fun AlarmHealthSheet(alarms: List<Alarm>, onClose: () -> Unit, onTest: 
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    WakrSheet(onDismissRequest = onClose, sheetState = sheet) {
-        // Reserve the final height before the IO results arrive, keeping the sheet
-        // anchors stable. Only the body scrolls, including on a short landscape display.
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.90f).navigationBarsPadding()
-            .padding(horizontal = 20.dp)) {
-            Text("Alarm health", style = MaterialTheme.typography.headlineMedium)
+    // Use the editor's full-screen window, safe drawing insets and close animation
+    // from both entry points. Keep the last check scrollable above the fixed action.
+    AlarmFullscreenDialog(onClose, slideVertically = true) { closeAfter ->
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                WakrIconButton(onClick = { closeAfter(onClose) }) {
+                    Icon(Icons.Outlined.Close, "Close alarm health")
+                }
+                Text("Alarm health", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
+            }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(top = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(next?.let { "Next in Wakr · " + humanUntil(now, it.at) } ?: "No upcoming alarms in Wakr")
@@ -188,20 +183,22 @@ internal fun AlarmHealthSheet(alarms: List<Alarm>, onClose: () -> Unit, onTest: 
                     }
                 }
             }
-            WakrTextButton(onClick = { dismiss() }, modifier = Modifier.fillMaxWidth()
-                .padding(top = 6.dp, bottom = 12.dp)) { Text("Done") }
-        }
-    }
-    if (confirm) WakrAlert(onDismissRequest = { confirm = false }, title = { Text("Ring a real test alarm?") },
-        text = { Text("Wakr will schedule a one-time alarm in 30 seconds using the default sound. Lock your phone to try it. It stops after one minute and has no missions. Restricted timing may delay it.") },
-        confirmButton = { WakrTextButton(onClick = {
-            confirm = false
-            dismiss {
-                val at = System.currentTimeMillis() + 30_000L
-                onTest(Alarm(0L, Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalTime(),
-                    label = "Wakr test alarm", wake = WakeOptions(relativeTriggerMillis = at,
-                        silenceAfterMin = 1, deleteAfterDismiss = true, emergencyStopEnabled = true)))
+            WakrButton(onClick = { closeAfter(onClose) },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 56.dp)) {
+                Text("Done", style = MaterialTheme.typography.titleMedium)
             }
-        }) { Text("Schedule test") } },
-        dismissButton = { WakrTextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        }
+        if (confirm) WakrAlert(onDismissRequest = { confirm = false }, title = { Text("Ring a real test alarm?") },
+            text = { Text("Wakr will schedule a one-time alarm in 30 seconds using the default sound. Lock your phone to try it. It stops after one minute and has no missions. Restricted timing may delay it.") },
+            confirmButton = { WakrTextButton(onClick = {
+                confirm = false
+                closeAfter {
+                    val at = System.currentTimeMillis() + 30_000L
+                    onTest(Alarm(0L, Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalTime(),
+                        label = "Wakr test alarm", wake = WakeOptions(relativeTriggerMillis = at,
+                            silenceAfterMin = 1, deleteAfterDismiss = true, emergencyStopEnabled = true)))
+                }
+            }) { Text("Schedule test") } },
+            dismissButton = { WakrTextButton(onClick = { confirm = false }) { Text("Cancel") } })
+    }
 }
