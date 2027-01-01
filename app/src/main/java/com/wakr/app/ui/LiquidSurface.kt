@@ -2,18 +2,24 @@ package com.wakr.app.ui
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.expand
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.wakr.app.data.GlassPart
 import com.wakr.app.data.GlassSettings
 import com.wakr.app.ui.theme.LocalWakrMotion
+import kotlinx.coroutines.launch
 
 internal val LocalGlass = compositionLocalOf { GlassSettings() }
 
@@ -147,23 +154,68 @@ internal fun WakrSheet(
     dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glass = LocalGlass.current.applies(GlassPart.SHEET)
-    val surface = if (glass) MaterialTheme.colorScheme.surfaceContainer else containerColor
+    if (!LocalGlass.current.applies(GlassPart.SHEET)) {
+        ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState,
+            modifier = modifier, shape = shape, containerColor = containerColor,
+            contentColor = MaterialTheme.colorScheme.onSurface, dragHandle = dragHandle, content = content)
+        return
+    }
+
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val outline = glassSheetShape(shape)
     ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState,
-        modifier = modifier, shape = shape, containerColor = surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = dragHandle) {
-        if (!glass) {
-            content()
-        } else {
-            // Material positions the sheet after its outer modifier. Keep the glass in the
-            // moving sheet's own window, behind the controls and inside its rounded clip.
-            // The opaque container also backs the handle, system insets and shader fallback.
-            Box(Modifier.fillMaxWidth()) {
-                Spacer(Modifier.matchParentSize().liquid(GlassPart.SHEET, RectangleShape, surface))
-                Column(Modifier.fillMaxWidth(), content = content)
+        modifier = modifier, shape = outline, containerColor = surface,
+        contentColor = MaterialTheme.colorScheme.onSurface, dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
+        // Keep the handle, scrolling body and bottom inset on one continuous pane.
+        // Its bounds must move with the sheet, not with the dialog window.
+        Box(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.matchParentSize().liquid(GlassPart.SHEET, outline, surface))
+            Column(Modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
+                if (dragHandle != null) {
+                    GlassSheetHandle(sheetState, onDismissRequest, dragHandle)
+                }
+                content()
             }
         }
+    }
+}
+
+// Kyant's lens reads corner radii on Android 13+. A plain RectangleShape throws at draw time.
+internal fun glassSheetShape(shape: Shape): CornerBasedShape =
+    shape as? CornerBasedShape ?: RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+@Composable
+private fun ColumnScope.GlassSheetHandle(
+    state: SheetState, onDismiss: () -> Unit, handle: @Composable () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    fun closeSheet() {
+        scope.launch {
+            state.hide()
+            if (!state.isVisible) onDismiss()
+        }
+    }
+    // Material still owns drag, nested scroll, scrim and Back. Retain handle taps and
+    // accessibility actions when the handle is drawn inside the pane.
+    Box(Modifier.align(Alignment.CenterHorizontally)
+        .clickable {
+            when (state.currentValue) {
+                SheetValue.Expanded -> closeSheet()
+                SheetValue.PartiallyExpanded -> scope.launch { state.expand() }
+                SheetValue.Hidden -> scope.launch { state.show() }
+            }
+        }
+        .semantics(mergeDescendants = true) {
+            dismiss { closeSheet(); true }
+            if (state.currentValue == SheetValue.PartiallyExpanded) {
+                expand { scope.launch { state.expand() }; true }
+            } else if (state.hasPartiallyExpandedState) {
+                collapse { scope.launch { state.partialExpand() }; true }
+            }
+        }, contentAlignment = Alignment.Center) {
+        handle()
     }
 }
 

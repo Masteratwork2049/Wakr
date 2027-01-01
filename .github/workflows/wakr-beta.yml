@@ -51,22 +51,22 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/preview/app-preview.apk Wakr-Alarm-Volume.apk
-          "$tools/apksigner" verify --verbose --print-certs Wakr-Alarm-Volume.apk
-          "$tools/aapt" dump badging Wakr-Alarm-Volume.apk > "$RUNNER_TEMP/badging.txt"
-          grep -F "package: name='com.wakr.app.alarmvolume'" "$RUNNER_TEMP/badging.txt"
+          cp app/build/outputs/apk/preview/app-preview.apk Wakr-Sheet-Fix.apk
+          "$tools/apksigner" verify --verbose --print-certs Wakr-Sheet-Fix.apk
+          "$tools/aapt" dump badging Wakr-Sheet-Fix.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.wakr.app.sheetfix'" "$RUNNER_TEMP/badging.txt"
           grep -Fx "application-label:'Wakr'" "$RUNNER_TEMP/badging.txt"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"; then
             echo 'The preview must not be debuggable.' >&2
             exit 1
           fi
           test -s app/build/outputs/mapping/preview/mapping.txt
-          sha256sum Wakr-Alarm-Volume.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum Wakr-Sheet-Fix.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save installable APK for testing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Wakr-Alarm-Volume.apk
+          path: Wakr-Sheet-Fix.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
